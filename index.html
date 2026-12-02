@@ -32,22 +32,27 @@
   }
   body{
     font-family:'Fredoka',system-ui,sans-serif; max-width:520px; min-height:100vh;
-    background:var(--pitch) var(--bgimg) center top / cover fixed;
+    background:var(--pitch) var(--bgimg) center top / cover no-repeat fixed;
     color:var(--ink); padding:14px 14px 90px;
   }
   h1{font-family:'Fredoka',sans-serif;font-weight:700;font-size:44px;color:#fff;text-shadow:0 4px 0 var(--pitch-dark),0 6px 0 rgba(0,0,0,.2);margin:6px 0 14px;letter-spacing:1px}
-  #app{background:var(--paper);border-radius:22px;padding:14px;box-shadow:var(--shadow)}
-  input,select,button{font-family:'Fredoka',sans-serif;border-radius:12px;border:2px solid #d9cfb8;background:#fff;color:var(--ink)}
+  #app{background:none;padding:4px 0;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+  .card,.cardv,.fixrow,input,select,button{text-shadow:none}
+  .card,.cardv .in,.fixrow{color:var(--ink)}
+  input,select,button{font-family:'Fredoka',sans-serif;border-radius:12px;border:3px solid #fff;background:#fff;color:var(--ink);box-shadow:0 3px 0 rgba(0,0,0,.22)}
   button{background:var(--amber);color:var(--ink);border:0;border-radius:14px;font-weight:700;box-shadow:0 4px 0 #c98a00;padding:10px;margin:6px 0;transition:transform .05s}
   button:active{transform:translateY(3px);box-shadow:0 1px 0 #c98a00}
-  button.ghost{background:#e9e1cc;color:var(--ink);box-shadow:0 4px 0 #b9ae93}
-  .card{background:#fff;border-radius:var(--radius);padding:12px;margin:10px 0;box-shadow:var(--shadow)}
+  button.ghost{background:var(--texcard) center/cover;color:var(--ink);border:3px solid #fff;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+  button.sel{background:var(--texvivid) center/cover;color:#fff;border:3px solid #fff;text-shadow:0 2px 0 rgba(0,0,0,.5);box-shadow:0 4px 0 rgba(0,0,0,.3)}
+  .card{background:var(--texcard) 0 0/100% auto repeat-y;border:3px solid #fff;border-radius:var(--radius);padding:12px;margin:10px 0;box-shadow:var(--shadow)}
+  .cardv{background:var(--texvivid) 0 0/100% auto repeat-y;border:3px solid #fff;border-radius:var(--radius);padding:8px;margin:12px 0;box-shadow:var(--shadow)}
+  .cardv .in{background:var(--texcard) 0 0/100% auto repeat-y;border-radius:12px;padding:12px}
   .sec{font-family:'Fredoka',sans-serif;font-weight:700;color:#fff;background:var(--pink);display:inline-block;padding:6px 14px;border-radius:6px;margin:14px 0 6px;transform:rotate(-1.5deg);box-shadow:0 3px 0 rgba(0,0,0,.2)}
-  .muted{color:#6b6b6b}
+  .muted{color:#555}
   .dot{background:#e53935;box-shadow:0 0 0 2px #fff}
-  table{background:#fff}
-  td,th{border-bottom:1px solid #eee}
-  .match{border-top:2px dashed #e5dcc4}
+  table{background:none}
+  td,th{border-bottom:1px solid rgba(20,33,61,.15)}
+  .match{border-top:2px dashed rgba(20,33,61,.22)}
 
   /* Home boxes: the three entry points */
   .boxes{display:grid;gap:12px;margin-top:6px}
@@ -89,7 +94,9 @@ const ART = n => `skins/${SKIN}/${n}`;
 const img = (n, h, extra = '') => `<img src="${ART(n)}" alt="" style="height:${h}px;vertical-align:middle;${extra}">`;
 document.documentElement.style.setProperty('--pbanner', `url(${ART('banner_player.png')})`);
 document.documentElement.style.setProperty('--fbanner', `url(${ART('banner_fixture.png')})`);
-document.documentElement.style.setProperty('--bgimg', `url(${ART('bg_pitch.png')})`);
+document.documentElement.style.setProperty('--bgimg', `url(${ART('bg_pitch.jpg')})`);
+document.documentElement.style.setProperty('--texcard', `url(${ART('tex_card.jpg')})`);
+document.documentElement.style.setProperty('--texvivid', `url(${ART('tex_vivid.jpg')})`);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => (v === '' || v == null) ? null : Number(v);
@@ -270,7 +277,7 @@ let draft = null;   // { cid, type, name, matchIds:[], sel:Set, token }
 function newDraft() { return { cid: null, type: 11, name: '', matchIds: [], sel: new Set(), token: null }; }
 
 function stepBar(step) {
-  const t = (n, label, fn) => `<button class="${step === n ? '' : 'ghost'} small" style="flex:1;margin:0" onclick="${fn}">${n}. ${label}</button>`;
+  const t = (n, label, fn) => `<button class="${step === n ? 'sel' : 'ghost'} small" style="flex:1;margin:0" onclick="${fn}">${n}. ${label}</button>`;
   return `<div class="row" style="gap:6px;margin-bottom:8px">${t(1, 'Select', 'challengeScreen()')}${t(2, 'Invite', 'goInvite()')}${t(3, 'Lock', 'lockScreen()')}</div>`;
 }
 
@@ -288,7 +295,7 @@ async function challengeScreen() {
     ${ms.length ? ms.map(m => `
       <label class="fixrow"><input type="checkbox" class="cm" value="${m.id}" ${draft.matchIds.includes(m.id) ? 'checked' : ''}>
         <span>${esc(m.home)} v ${esc(m.away)}<br><span class="muted">${kick(m.kickoff)}</span></span></label>`).join('')
-      : `<div class="muted" style="text-align:center">${img('empty_matches.png', 120)}<br>No upcoming matches yet.</div>`}
+      : `<div class="card muted" style="text-align:center">${img('empty_matches.png', 120)}<br>No upcoming matches yet.</div>`}
     <button onclick="goInvite()">Next: invite players →</button>
     <button class="ghost" onclick="cancelDraft()">Cancel</button>`;
 }
@@ -470,14 +477,14 @@ async function predictScreen() {
           <button onclick="respond(${i.challenge_id},'accepted')">Accept</button>
           <button class="ghost" onclick="respond(${i.challenge_id},'declined')">Decline</button>
         </div></div>`).join('')
-    : `<div class="muted" style="text-align:center">${img('empty_invites.png',110)}<br>No invitations.</div>`;
+    : `<div class="card muted" style="text-align:center">${img('empty_invites.png',110)}<br>No invitations.</div>`;
   h += `<div class="sec">Your challenges</div>`;
   let any = false;
   for (const a of accepted) {
     const card = await predictCard(a.challenge_id, a.challenges);
     if (card) { any = true; h += card; }
   }
-  if (!any) h += `<div class="muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No open challenges. Accept an invitation or create one.</div>`;
+  if (!any) h += `<div class="card muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No open challenges. Accept an invitation or create one.</div>`;
   app.innerHTML = h + back();
 }
 
@@ -498,7 +505,7 @@ async function predictCard(cid, ch) {
     .eq('challenge_id', cid).eq('status', 'accepted');
   const names = Object.fromEntries((mem || []).map(x => [x.player_number, x.players?.name || '?']));
 
-  let h = `<div class="card"><b>${esc(ch.name)}</b> — ${ch.type}`;
+  let h = `<div class="cardv"><div class="in"><b>${esc(ch.name)}</b> — ${ch.type}`;
   for (const m of open) {
     const p = mine[m.id] || {};
     const k = `${cid}_${m.id}`;
@@ -521,7 +528,7 @@ async function predictCard(cid, ch) {
     }
     h += `</div>`;
   }
-  h += `<button onclick="savePredictions(${cid},${ch.type})" style="margin-top:8px">Save predictions</button></div>`;
+  h += `<button onclick="savePredictions(${cid},${ch.type})" style="margin-top:8px">Save predictions</button></div></div>`;
   return h;
 }
 
@@ -627,10 +634,10 @@ async function scoresScreen() {
   for (const a of accepted) cards += await scoreCard(a.challenge_id, a.challenges);
   app.innerHTML =
     `<div class="row">
-       <button class="${scoreView === 'active' ? '' : 'ghost'}" onclick="setView('active')">Active</button>
-       <button class="${scoreView === 'ended' ? '' : 'ghost'}" onclick="setView('ended')">Ended</button>
+       <button class="${scoreView === 'active' ? 'sel' : 'ghost'}" onclick="setView('active')">Active</button>
+       <button class="${scoreView === 'ended' ? 'sel' : 'ghost'}" onclick="setView('ended')">Ended</button>
      </div>` +
-    (cards || `<div class="muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No ${scoreView} challenges.</div>`) + back();
+    (cards || `<div class="card muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No ${scoreView} challenges.</div>`) + back();
 }
 
 function setView(v) { scoreView = v; scoresScreen(); }
@@ -659,7 +666,7 @@ async function scoreCard(cid, ch) {
   }).sort((a, b) => b.total - a.total);
   const ranked = rows.map(r => ({ ...r, rank: rows.filter(o => o.total > r.total).length + 1 }));
 
-  let h = `<div class="card"><b>${esc(ch.name)}</b> — ${ch.type}
+  let h = `<div class="cardv"><div class="in"><b>${esc(ch.name)}</b> — ${ch.type}
     <span class="muted">${ended ? img('sticker_ended.png', 22) + ' ended' : `(${played.length}/${ms.length} played)`}</span>
     <table><tr><th>#</th><th>Player</th><th>Points</th></tr>
       ${ranked.map(r => `<tr><td>${r.total > 0 && r.rank <= 3 ? img('medal_' + r.rank + '.png', 28) : r.rank}</td><td>${esc(r.name)}</td><td>${r.total}</td></tr>`).join('')}
@@ -679,7 +686,7 @@ async function scoreCard(cid, ch) {
     }
     h += `</div>`;
   }
-  return h + `</div>`;
+  return h + `</div></div>`;
 }
 
 /* ---------- Matches & results (admin, reached via #admin) ---------- */
