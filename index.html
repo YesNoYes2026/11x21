@@ -60,6 +60,14 @@
   .box.pred{border-color:var(--pink)}
   .box.view{border-color:var(--blue)}
   .box .tag{margin-left:auto;font-size:12px;font-weight:700;color:#fff;padding:3px 8px;border-radius:10px;background:#e53935}
+  .imgbtn{display:block;position:relative;width:100%;padding:0;margin:8px 0;background:none;border:0;box-shadow:none;border-radius:0;cursor:pointer}
+  .imgbtn:active{transform:translateY(2px);box-shadow:none}
+  .imgbtn img{display:block;width:100%;height:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.28))}
+  .imgbtn .tag{position:absolute;top:-6px;right:6px;font-size:13px;font-weight:700;color:#fff;padding:3px 10px;border-radius:12px;background:#e53935;box-shadow:0 0 0 2px #fff}
+  .pcard{background:var(--pbanner) center/100% 100% no-repeat;min-height:128px;display:flex;align-items:center;gap:12px;padding:14px 11% 14px 9%;color:#fff;text-shadow:0 2px 0 #0b3d91;filter:drop-shadow(0 4px 4px rgba(0,0,0,.28));margin-bottom:6px}
+  .pcard .muted{color:#fff}
+  .fixrow{display:flex;align-items:center;gap:10px;background:var(--fbanner) center/100% 100% no-repeat;min-height:64px;padding:8px 8% ;margin:6px 0;font-weight:600;color:var(--ink)}
+  .fixrow input{width:auto;margin:0}
   .ident{display:flex;align-items:center;gap:12px}
   .ident b{font-size:18px}
 </style>
@@ -79,6 +87,8 @@ let me = null, MAP = {}, scoreView = 'active';
 const SKIN = 'sticker';
 const ART = n => `skins/${SKIN}/${n}`;
 const img = (n, h, extra = '') => `<img src="${ART(n)}" alt="" style="height:${h}px;vertical-align:middle;${extra}">`;
+document.documentElement.style.setProperty('--pbanner', `url(${ART('banner_player.png')})`);
+document.documentElement.style.setProperty('--fbanner', `url(${ART('banner_fixture.png')})`);
 document.documentElement.style.setProperty('--bgimg', `url(${ART('bg_pitch.png')})`);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -93,7 +103,7 @@ const avatar = (p, s = 48) => p && p.pic
 /* ---------- Start and sign-in ---------- */
 
 async function init() {
-  $('logo').innerHTML = `<img src="${ART('logo.png')}" alt="11x21" style="height:84px">`;
+  $('logo').innerHTML = `<img src="${ART('logo.png')}" alt="11x21" style="height:110px">`;
   $('pic').onchange = e => setPic(e.target.files[0]);
   const s = JSON.parse(localStorage.getItem('11x21_me') || 'null');
   if (s) {
@@ -203,32 +213,20 @@ async function badge() {
 async function main() {
   const b = await badge();
   app.innerHTML = `
-    <div class="card" style="display:flex;align-items:center;gap:12px">
-      ${avatar(me, 56)}
+    <div class="pcard">
+      <span onclick="$('pic').click()" title="Change picture" style="cursor:pointer;position:relative">${avatar(me, 64)}<span style="position:absolute;right:-4px;bottom:-4px;background:#fff;color:#14213d;border-radius:50%;width:22px;height:22px;font-size:13px;display:flex;align-items:center;justify-content:center;text-shadow:none">✎</span></span>
       <div style="flex:1">
-        <b>${esc(me.name)}</b>
-        <div class="muted">Player number <b>${me.player_number}</b>
-          <button class="ghost small" onclick="copyNum()">Copy</button></div>
-        <button class="ghost small" onclick="$('pic').click()" style="margin-top:4px">Change picture</button>
+        <b style="font-size:20px">${esc(me.name)}</b>
+        <div class="muted" style="font-size:14px;margin-top:2px">Player number <b>${me.player_number}</b></div>
+        <button class="ghost small" onclick="copyNum()" style="margin-top:4px">Copy number</button>
       </div>
     </div>
-    <div class="boxes">
-      <button class="box set" onclick="challengeScreen()">
-        <span class="art"><img src="${ART('box_setup.png')}" alt=""></span>
-        <span><span class="txt">Set up a Challenge</span><br><span class="sub">Create a 11 or 21 challenge</span></span>
-      </button>
-      <button class="box pred" onclick="predictScreen()">
-        <span class="art"><img src="${ART('box_predict.png')}" alt=""></span>
-        <span><span class="txt">Predict results of Challenges</span><br><span class="sub">Invitations and your picks</span></span>
-        ${b.todo ? '<span class="tag">' + b.todo + ' to do</span>' : ''}
-      </button>
-      <button class="box view" onclick="scoresScreen()">
-        <span class="art"><img src="${ART('box_results.png')}" alt=""></span>
-        <span><span class="txt">View results of Challenges</span><br><span class="sub">Rankings and each pick</span></span>
-        ${b.results ? '<span class="tag">' + b.results + ' new</span>' : ''}
-      </button>
-    </div>
-    <button class="ghost" onclick="logout()" style="margin-top:6px">Log out</button>`;
+    <button class="imgbtn" onclick="challengeScreen()"><img src="${ART('btn_setup.png')}" alt="Set up a Challenge"></button>
+    <button class="imgbtn" onclick="predictScreen()"><img src="${ART('btn_predict.png')}" alt="Predict results of Challenges">
+      ${b.todo ? '<span class="tag">' + b.todo + ' to do</span>' : ''}</button>
+    <button class="imgbtn" onclick="scoresScreen()"><img src="${ART('btn_results.png')}" alt="View results of Challenges">
+      ${b.results ? '<span class="tag">' + b.results + ' new</span>' : ''}</button>
+    <button class="imgbtn" onclick="logout()" style="width:62%;margin-left:auto;margin-right:auto"><img src="${ART('btn_logout.png')}" alt="Log out"></button>`;
 }
 
 function copyNum() {
@@ -274,8 +272,8 @@ async function challengeScreen() {
     <input id="cinv" placeholder="Player numbers to invite, e.g. 3, 7, 12">
     <div class="sec">Matches</div>
     ${ms.length ? ms.map(m => `
-      <label class="card" style="display:block"><input type="checkbox" class="cm" value="${m.id}" style="width:auto">
-        ${esc(m.home)} v ${esc(m.away)} <span class="muted">${kick(m.kickoff)}</span></label>`).join('')
+      <label class="fixrow"><input type="checkbox" class="cm" value="${m.id}">
+        <span>${esc(m.home)} v ${esc(m.away)}<br><span class="muted">${kick(m.kickoff)}</span></span></label>`).join('')
       : `<div class="muted" style="text-align:center">${img('empty_matches.png',120)}<br>No upcoming matches yet.</div>`}
     <button onclick="createChallenge()">Create and lock</button>
     ${back()}`;
