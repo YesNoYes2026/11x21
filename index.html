@@ -32,7 +32,7 @@
   }
   body{
     font-family:'Fredoka',system-ui,sans-serif; max-width:520px; min-height:100vh;
-    background:var(--pitch) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><g fill='none' stroke='rgba(255,255,255,.12)' stroke-width='3'><rect x='10' y='10' width='140' height='140' rx='4'/><line x1='80' y1='10' x2='80' y2='150'/><circle cx='80' cy='80' r='22'/></g></svg>");
+    background:var(--pitch) var(--bgimg) center top / cover fixed;
     color:var(--ink); padding:14px 14px 90px;
   }
   h1{font-family:'Fredoka',sans-serif;font-weight:700;font-size:44px;color:#fff;text-shadow:0 4px 0 var(--pitch-dark),0 6px 0 rgba(0,0,0,.2);margin:6px 0 14px;letter-spacing:1px}
@@ -52,19 +52,20 @@
   /* Home boxes: the three entry points */
   .boxes{display:grid;gap:12px;margin-top:6px}
   .box{display:flex;align-items:center;gap:12px;background:#fff;border-radius:var(--radius);padding:12px;box-shadow:var(--shadow);cursor:pointer;border:0;text-align:left;width:100%;margin:0;color:var(--ink)}
-  .box .art{flex:0 0 64px;height:64px;border-radius:50%;background:#f1ece0;border:3px solid;display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden}
+  .box .art{flex:0 0 108px;height:72px;display:flex;align-items:center;justify-content:center}
+  .box .art img{max-width:108px;max-height:72px;object-fit:contain}
   .box .txt{font-weight:700;font-size:18px;line-height:1.2}
   .box .sub{font-size:13px;color:#6b6b6b;font-weight:500}
-  .box.set{border-color:var(--green)} .box.set .art{border-color:var(--green)}
-  .box.pred{border-color:var(--pink)} .box.pred .art{border-color:var(--pink)}
-  .box.view{border-color:var(--blue)} .box.view .art{border-color:var(--blue)}
+  .box.set{border-color:var(--green)}
+  .box.pred{border-color:var(--pink)}
+  .box.view{border-color:var(--blue)}
   .box .tag{margin-left:auto;font-size:12px;font-weight:700;color:#fff;padding:3px 8px;border-radius:10px;background:#e53935}
   .ident{display:flex;align-items:center;gap:12px}
   .ident b{font-size:18px}
 </style>
 </head>
 <body>
-<h1>11x21</h1>
+<h1 id="logo" style="text-align:center;margin:4px 0 10px"></h1>
 <div id="app">Loading…</div>
 <input id="pic" type="file" accept="image/*" hidden>
 
@@ -74,6 +75,11 @@ const SB = supabase.createClient("https://hbyhfjumwstmvasewhot.supabase.co", "sb
 const app = document.getElementById('app');
 let me = null, MAP = {}, scoreView = 'active';
 
+// Skin: every picture comes from skins/<name>/ so a new look is just a new folder.
+const SKIN = 'sticker';
+const ART = n => `skins/${SKIN}/${n}`;
+const img = (n, h, extra = '') => `<img src="${ART(n)}" alt="" style="height:${h}px;vertical-align:middle;${extra}">`;
+document.documentElement.style.setProperty('--bgimg', `url(${ART('bg_pitch.png')})`);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => (v === '' || v == null) ? null : Number(v);
@@ -82,11 +88,12 @@ const opt = (cur, list) => list.map(([v, l]) => `<option value="${esc(v)}" ${cur
 const kick = iso => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' KSA';
 const avatar = (p, s = 48) => p && p.pic
   ? `<img src="${p.pic}" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover">`
-  : `<div style="width:${s}px;height:${s}px;border-radius:50%;background:#333;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#ffb000">${esc((p && p.name || '?')[0])}</div>`;
+  : `<img src="${ART('avatar_default.png')}" style="width:${s}px;height:${s}px;object-fit:contain">`;
 
 /* ---------- Start and sign-in ---------- */
 
 async function init() {
+  $('logo').innerHTML = `<img src="${ART('logo.png')}" alt="11x21" style="height:84px">`;
   $('pic').onchange = e => setPic(e.target.files[0]);
   const s = JSON.parse(localStorage.getItem('11x21_me') || 'null');
   if (s) {
@@ -207,16 +214,16 @@ async function main() {
     </div>
     <div class="boxes">
       <button class="box set" onclick="challengeScreen()">
-        <span class="art">🎯</span>
+        <span class="art"><img src="${ART('box_setup.png')}" alt=""></span>
         <span><span class="txt">Set up a Challenge</span><br><span class="sub">Create a 11 or 21 challenge</span></span>
       </button>
       <button class="box pred" onclick="predictScreen()">
-        <span class="art">⚽</span>
+        <span class="art"><img src="${ART('box_predict.png')}" alt=""></span>
         <span><span class="txt">Predict results of Challenges</span><br><span class="sub">Invitations and your picks</span></span>
         ${b.todo ? '<span class="tag">' + b.todo + ' to do</span>' : ''}
       </button>
       <button class="box view" onclick="scoresScreen()">
-        <span class="art">🏆</span>
+        <span class="art"><img src="${ART('box_results.png')}" alt=""></span>
         <span><span class="txt">View results of Challenges</span><br><span class="sub">Rankings and each pick</span></span>
         ${b.results ? '<span class="tag">' + b.results + ' new</span>' : ''}
       </button>
@@ -269,7 +276,7 @@ async function challengeScreen() {
     ${ms.length ? ms.map(m => `
       <label class="card" style="display:block"><input type="checkbox" class="cm" value="${m.id}" style="width:auto">
         ${esc(m.home)} v ${esc(m.away)} <span class="muted">${kick(m.kickoff)}</span></label>`).join('')
-      : '<div class="muted">No upcoming matches.</div>'}
+      : `<div class="muted" style="text-align:center">${img('empty_matches.png',120)}<br>No upcoming matches yet.</div>`}
     <button onclick="createChallenge()">Create and lock</button>
     ${back()}`;
 }
@@ -308,14 +315,14 @@ async function predictScreen() {
           <button onclick="respond(${i.challenge_id},'accepted')">Accept</button>
           <button class="ghost" onclick="respond(${i.challenge_id},'declined')">Decline</button>
         </div></div>`).join('')
-    : '<div class="muted">No invitations.</div>';
+    : `<div class="muted" style="text-align:center">${img('empty_invites.png',110)}<br>No invitations.</div>`;
   h += `<div class="sec">Your challenges</div>`;
   let any = false;
   for (const a of accepted) {
     const card = await predictCard(a.challenge_id, a.challenges);
     if (card) { any = true; h += card; }
   }
-  if (!any) h += '<div class="muted">No open challenges. Accept an invitation or create one.</div>';
+  if (!any) h += `<div class="muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No open challenges. Accept an invitation or create one.</div>`;
   app.innerHTML = h + back();
 }
 
@@ -468,7 +475,7 @@ async function scoresScreen() {
        <button class="${scoreView === 'active' ? '' : 'ghost'}" onclick="setView('active')">Active</button>
        <button class="${scoreView === 'ended' ? '' : 'ghost'}" onclick="setView('ended')">Ended</button>
      </div>` +
-    (cards || `<div class="muted">No ${scoreView} challenges.</div>`) + back();
+    (cards || `<div class="muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No ${scoreView} challenges.</div>`) + back();
 }
 
 function setView(v) { scoreView = v; scoresScreen(); }
@@ -498,9 +505,9 @@ async function scoreCard(cid, ch) {
   const ranked = rows.map(r => ({ ...r, rank: rows.filter(o => o.total > r.total).length + 1 }));
 
   let h = `<div class="card"><b>${esc(ch.name)}</b> — ${ch.type}
-    <span class="muted">${ended ? '(ended)' : `(${played.length}/${ms.length} played)`}</span>
+    <span class="muted">${ended ? img('sticker_ended.png', 22) + ' ended' : `(${played.length}/${ms.length} played)`}</span>
     <table><tr><th>#</th><th>Player</th><th>Points</th></tr>
-      ${ranked.map(r => `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.total}</td></tr>`).join('')}
+      ${ranked.map(r => `<tr><td>${r.total > 0 && r.rank <= 3 ? img('medal_' + r.rank + '.png', 28) : r.rank}</td><td>${esc(r.name)}</td><td>${r.total}</td></tr>`).join('')}
     </table>
     <div class="sec">Predictions by match</div>`;
 
@@ -511,9 +518,9 @@ async function scoreCard(cid, ch) {
     for (const mb of members) {
       const p = (preds || []).find(x => x.player_number === mb.n && x.match_id === m.id);
       if (!p) { h += `<div class="pick">${esc(mb.name)}: no prediction</div>`; continue; }
-      if (mb.n !== me.player_number && canPredict(m)) { h += `<div class="pick">${esc(mb.name)}: picked ✓ <span class="muted">(hidden until the match starts)</span></div>`; continue; }
+      if (mb.n !== me.player_number && canPredict(m)) { h += `<div class="pick">${esc(mb.name)}: ${img('sticker_locked.png', 20)} picked ✓ <span class="muted">(hidden until the match starts)</span></div>`; continue; }
       const v = isPlayed ? pts(p, m, ch.type) : null;
-      h += `<div class="pick">${esc(mb.name)}: ${esc(describe(p, m))}${v != null ? ` → <b>${v} pts</b>` : ''}</div>`;
+      h += `<div class="pick">${esc(mb.name)}: ${esc(describe(p, m))}${v != null ? ` → <b>${v} pts</b>` : ''}${isPlayed && p.ft_home === m.ft_home && p.ft_away === m.ft_away ? ' ' + img('sticker_exact.png', 22) : ''}</div>`;
     }
     h += `</div>`;
   }
