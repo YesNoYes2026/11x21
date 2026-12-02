@@ -63,7 +63,7 @@
   .imgbtn{display:block;position:relative;width:100%;padding:0;margin:8px 0;background:none;border:0;box-shadow:none;border-radius:0;cursor:pointer}
   .imgbtn:active{transform:translateY(2px);box-shadow:none}
   .imgbtn img{display:block;width:100%;height:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.28))}
-  .imgbtn .tag{position:absolute;top:-6px;right:6px;font-size:13px;font-weight:700;color:#fff;padding:3px 10px;border-radius:12px;background:#e53935;box-shadow:0 0 0 2px #fff}
+  .imgbtn .tag{position:absolute;top:-4px;right:8px;width:20px;height:20px;font-size:0;padding:0;border-radius:50%;background:#e53935;box-shadow:0 0 0 3px #fff,0 2px 6px rgba(0,0,0,.35)}
   .pcard{background:var(--pbanner) center/100% 100% no-repeat;min-height:128px;display:flex;align-items:center;gap:12px;padding:14px 11% 14px 9%;color:#fff;text-shadow:0 2px 0 #0b3d91;filter:drop-shadow(0 4px 4px rgba(0,0,0,.28));margin-bottom:6px}
   .pcard .muted{color:#fff}
   .fixrow{display:flex;align-items:center;gap:10px;background:var(--fbanner) center/100% 100% no-repeat;min-height:64px;padding:8px 8% ;margin:6px 0;font-weight:600;color:var(--ink)}
@@ -105,6 +105,8 @@ const avatar = (p, s = 48) => p && p.pic
 async function init() {
   $('logo').innerHTML = `<img src="${ART('logo.png')}" alt="11x21" style="height:110px">`;
   $('pic').onchange = e => setPic(e.target.files[0]);
+  const jm = location.hash.match(/^#join=([\w-]+)/);
+  if (jm) localStorage.setItem('pending_join', jm[1]);
   const s = JSON.parse(localStorage.getItem('11x21_me') || 'null');
   if (s) {
     const { data } = await SB.from('players').select('*')
@@ -116,11 +118,15 @@ async function init() {
 
 function route() {
   if (location.hash === '#admin') return matchesScreen();
+  const m = location.hash.match(/^#join=([\w-]+)/);
+  const tok = m ? m[1] : localStorage.getItem('pending_join');
+  if (tok) return handleJoin(tok);
   main();
 }
 
 function authScreen() {
-  app.innerHTML = `
+  const joining = localStorage.getItem('pending_join');
+  app.innerHTML = (joining ? '<div class="card">You were invited to a challenge. Sign up (or log in) and you will be taken straight to it.</div>' : '') + `
     <div class="card"><b>Sign up</b>
       <input id="sname" placeholder="Your name">
       <input id="spin" placeholder="PIN (4 digits)" inputmode="numeric">
@@ -169,11 +175,12 @@ async function loadAll() {
 
 async function myChallenges() {
   const { data: inv } = await SB.from('invites')
-    .select('challenge_id,status,challenges(id,name,type)')
+    .select('challenge_id,status,challenges(id,name,type,status)')
     .eq('player_number', me.player_number);
+  const live = (inv || []).filter(i => i.challenges && i.challenges.status !== 'draft');
   return {
-    pending: (inv || []).filter(i => i.status === 'pending'),
-    accepted: (inv || []).filter(i => i.status === 'accepted')
+    pending: live.filter(i => i.status === 'pending'),
+    accepted: live.filter(i => i.status === 'accepted')
   };
 }
 
@@ -223,9 +230,9 @@ async function main() {
     </div>
     <button class="imgbtn" onclick="challengeScreen()"><img src="${ART('btn_setup.png')}" alt="Set up a Challenge"></button>
     <button class="imgbtn" onclick="predictScreen()"><img src="${ART('btn_predict.png')}" alt="Predict results of Challenges">
-      ${b.todo ? '<span class="tag">' + b.todo + ' to do</span>' : ''}</button>
+      ${b.todo ? '<span class="tag"></span>' : ''}</button>
     <button class="imgbtn" onclick="scoresScreen()"><img src="${ART('btn_results.png')}" alt="View results of Challenges">
-      ${b.results ? '<span class="tag">' + b.results + ' new</span>' : ''}</button>
+      ${b.results ? '<span class="tag"></span>' : ''}</button>
     <button class="imgbtn" onclick="logout()" style="width:62%;margin-left:auto;margin-right:auto"><img src="${ART('btn_logout.png')}" alt="Log out"></button>`;
 }
 
@@ -256,48 +263,198 @@ function setPic(file) {
   img.src = URL.createObjectURL(file);
 }
 
-/* ---------- Challenge set-up ---------- */
+/* ---------- Challenge set-up: Select → Invite → Lock ---------- */
 
-async function challengeScreen() {
-  await loadAll();
-  const now = Date.now();
-  const ms = Object.values(MAP).filter(canPredict);
-  app.innerHTML = `
-    <div class="sec">New challenge</div>
-    <select id="ctype">
-      <option value="11">11 (light: FT scores + winner)</option>
-      <option value="21">21 (expert: all 6)</option>
-    </select>
-    <input id="cname" placeholder="Challenge name">
-    <input id="cinv" placeholder="Player numbers to invite, e.g. 3, 7, 12">
-    <div class="sec">Matches</div>
-    ${ms.length ? ms.map(m => `
-      <label class="fixrow"><input type="checkbox" class="cm" value="${m.id}">
-        <span>${esc(m.home)} v ${esc(m.away)}<br><span class="muted">${kick(m.kickoff)}</span></span></label>`).join('')
-      : `<div class="muted" style="text-align:center">${img('empty_matches.png',120)}<br>No upcoming matches yet.</div>`}
-    <button onclick="createChallenge()">Create and lock</button>
-    ${back()}`;
+let draft = null;   // { cid, type, name, matchIds:[], sel:Set, token }
+
+function newDraft() { return { cid: null, type: 11, name: '', matchIds: [], sel: new Set(), token: null }; }
+
+function stepBar(step) {
+  const t = (n, label, fn) => `<button class="${step === n ? '' : 'ghost'} small" style="flex:1;margin:0" onclick="${fn}">${n}. ${label}</button>`;
+  return `<div class="row" style="gap:6px;margin-bottom:8px">${t(1, 'Select', 'challengeScreen()')}${t(2, 'Invite', 'goInvite()')}${t(3, 'Lock', 'lockScreen()')}</div>`;
 }
 
-async function createChallenge() {
-  const type = Number($('ctype').value), name = $('cname').value.trim() || 'Challenge';
-  const matchIds = [...document.querySelectorAll('.cm:checked')].map(c => c.value);
-  if (!matchIds.length) return alert('Pick at least one match.');
-  const invites = [...new Set($('cinv').value.split(',').map(s => Number(s.trim()))
-    .filter(n => n && n !== me.player_number))];
-  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+async function challengeScreen() {
+  if (!draft) draft = newDraft();
+  await loadAll();
+  const ms = Object.values(MAP).filter(canPredict).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  app.innerHTML = stepBar(1) + `
+    <select id="ctype">
+      <option value="11" ${draft.type === 11 ? 'selected' : ''}>11 (light: FT scores + winner)</option>
+      <option value="21" ${draft.type === 21 ? 'selected' : ''}>21 (expert: all 6)</option>
+    </select>
+    <input id="cname" placeholder="Challenge name" value="${esc(draft.name)}">
+    <div class="sec">Pick the matches</div>
+    ${ms.length ? ms.map(m => `
+      <label class="fixrow"><input type="checkbox" class="cm" value="${m.id}" ${draft.matchIds.includes(m.id) ? 'checked' : ''}>
+        <span>${esc(m.home)} v ${esc(m.away)}<br><span class="muted">${kick(m.kickoff)}</span></span></label>`).join('')
+      : `<div class="muted" style="text-align:center">${img('empty_matches.png', 120)}<br>No upcoming matches yet.</div>`}
+    <button onclick="goInvite()">Next: invite players →</button>
+    <button class="ghost" onclick="cancelDraft()">Cancel</button>`;
+}
 
-  const { data: ch, error } = await SB.from('challenges')
-    .insert({ code, type, name, created_by: me.player_number, status: 'open' }).select().single();
-  if (error) return alert('Error: ' + error.message);
+function readStep1() {
+  if (!$('cname')) return true;
+  draft.type = Number($('ctype').value);
+  draft.name = $('cname').value.trim() || 'Challenge';
+  draft.matchIds = [...document.querySelectorAll('.cm:checked')].map(c => c.value);
+  return true;
+}
 
-  await SB.from('challenge_matches').insert(matchIds.map(match_id => ({ challenge_id: ch.id, match_id })));
-  await SB.from('invites').insert([
-    { challenge_id: ch.id, player_number: me.player_number, status: 'accepted' },
-    ...invites.map(p => ({ challenge_id: ch.id, player_number: p, status: 'pending' }))
+async function cancelDraft() {
+  if (draft && draft.cid) await SB.from('challenges').delete().eq('id', draft.cid);
+  draft = null; main();
+}
+
+// Creates the challenge as a hidden draft the first time, then keeps it in step with the form.
+async function saveDraft() {
+  if (!draft.matchIds.length) { alert('Pick at least one match.'); return false; }
+  if (!draft.cid) {
+    const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+    const { data: ch, error } = await SB.from('challenges')
+      .insert({ code, type: draft.type, name: draft.name, created_by: me.player_number, status: 'draft' }).select().single();
+    if (error) { alert('Error: ' + error.message); return false; }
+    draft.cid = ch.id;
+    await SB.from('invites').insert({ challenge_id: ch.id, player_number: me.player_number, status: 'accepted' });
+  } else {
+    await SB.from('challenges').update({ type: draft.type, name: draft.name }).eq('id', draft.cid);
+    await SB.from('challenge_matches').delete().eq('challenge_id', draft.cid);
+  }
+  await SB.from('challenge_matches').insert(draft.matchIds.map(match_id => ({ challenge_id: draft.cid, match_id })));
+  return true;
+}
+
+async function goInvite() {
+  if (!draft) return challengeScreen();
+  readStep1();
+  if (!(await saveDraft())) return;
+  inviteScreen();
+}
+
+const personRow = (p, right) => `<div class="fixrow" style="min-height:0;padding:8px 8%">${avatar(p, 36)}<span style="flex:1"><b>${esc(p.name)}</b> <span class="muted">#${p.player_number}</span></span>${right}</div>`;
+
+async function inviteScreen() {
+  app.innerHTML = 'Loading…';
+  const [{ data: fr }, { data: mine }, { data: links }, { data: joined }] = await Promise.all([
+    SB.from('friends').select('friend,players!friends_friend_fkey(player_number,name,pic)').eq('owner', me.player_number),
+    SB.from('invites').select('challenge_id').eq('player_number', me.player_number).eq('status', 'accepted'),
+    SB.from('invite_links').select('*').eq('challenge_id', draft.cid).order('created_at'),
+    SB.from('invites').select('player_number,via_token,status,players(player_number,name,pic)').eq('challenge_id', draft.cid)
   ]);
-  alert('Challenge created and sent out.');
+  const friends = (fr || []).map(x => x.players).filter(Boolean);
+  const friendNums = new Set(friends.map(f => f.player_number));
+
+  // Recent players: people from my other challenges who are not friends yet.
+  const cids = (mine || []).map(x => x.challenge_id).filter(c => c !== draft.cid);
+  let recents = [];
+  if (cids.length) {
+    const { data: rp } = await SB.from('invites').select('player_number,players(player_number,name,pic)').in('challenge_id', cids).eq('status', 'accepted');
+    const seen = new Set();
+    for (const x of rp || []) {
+      const p = x.players;
+      if (p && p.player_number !== me.player_number && !friendNums.has(p.player_number) && !seen.has(p.player_number)) { seen.add(p.player_number); recents.push(p); }
+    }
+  }
+  const viaLink = (joined || []).filter(j => j.via_token && j.players);
+  const link = (links || [])[0];
+  const used = link ? viaLink.filter(j => j.via_token === link.token).length : 0;
+
+  const pick = p => `<input type="checkbox" style="width:auto" ${draft.sel.has(p.player_number) ? 'checked' : ''} onchange="toggleSel(${p.player_number},this.checked)">`;
+  app.innerHTML = stepBar(2) + `
+    <div class="sec">Friends</div>
+    ${friends.length ? friends.map(p => personRow(p, `<button class="ghost small" title="Remove from friends" onclick="unfriend(${p.player_number})">★</button>${pick(p)}`)).join('')
+      : '<div class="muted">No friends yet. Add by player number, or star a recent player.</div>'}
+    <div class="row" style="margin-top:6px"><input id="addnum" placeholder="Add by player number" inputmode="numeric"><button class="small" style="width:50%" onclick="addFriend()">Add friend</button></div>
+    ${recents.length ? `<div class="sec">Recent players</div>` + recents.map(p => personRow(p, `<button class="ghost small" title="Add to friends" onclick="befriend(${p.player_number})">☆</button>${pick(p)}`)).join('') : ''}
+    <div class="sec">Invite by link</div>
+    ${link ? `
+      <div class="card">Link for <b>${link.seats}</b> seat${link.seats > 1 ? 's' : ''} — <b>${used}</b> taken, <b>${link.seats - used}</b> left.
+        <div class="muted" style="margin:4px 0">Whoever opens it first takes a seat. Nobody copies a code.</div>
+        <button onclick="shareLink('${link.token}')">Send link</button>
+        ${viaLink.filter(j => j.via_token === link.token).map(j => personRow(j.players, `<button class="ghost small" onclick="removeJoined(${j.players.player_number})">Remove</button>`)).join('')}
+        <button class="ghost small" onclick="inviteScreen()" style="margin-top:6px">Refresh</button>
+      </div>`
+      : `<div class="row"><input id="seats" placeholder="How many seats?" inputmode="numeric" value="1"><button class="small" style="width:50%" onclick="makeLink()">Create link</button></div>`}
+    <button onclick="lockScreen()" style="margin-top:10px">Next: lock →</button>`;
+}
+
+function toggleSel(n, on) { on ? draft.sel.add(n) : draft.sel.delete(n); }
+
+async function addFriend() {
+  const n = Number($('addnum').value);
+  if (!n || n === me.player_number) return alert('Enter another player\'s number.');
+  const { data } = await SB.from('players').select('player_number').eq('player_number', n).maybeSingle();
+  if (!data) return alert('No player with that number.');
+  await SB.from('friends').upsert({ owner: me.player_number, friend: n });
+  draft.sel.add(n); inviteScreen();
+}
+async function befriend(n) { await SB.from('friends').upsert({ owner: me.player_number, friend: n }); inviteScreen(); }
+async function unfriend(n) { await SB.from('friends').delete().eq('owner', me.player_number).eq('friend', n); draft.sel.delete(n); inviteScreen(); }
+
+async function makeLink() {
+  const seats = Math.max(1, Math.min(50, Number($('seats').value) || 1));
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(9))).map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
+  const { error } = await SB.from('invite_links').insert({ token, challenge_id: draft.cid, seats, created_by: me.player_number });
+  if (error) return alert('Error: ' + error.message);
+  inviteScreen();
+}
+
+function linkUrl(token) { return location.origin + location.pathname + '#join=' + token; }
+
+async function shareLink(token) {
+  const text = `Join my 11x21 challenge "${draft.name}": ${linkUrl(token)}`;
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { return; } }
+  if (navigator.clipboard) { await navigator.clipboard.writeText(text); alert('Message copied. Paste it into WhatsApp.'); }
+  else prompt('Copy this message:', text);
+}
+
+async function removeJoined(n) {
+  await SB.from('invites').delete().eq('challenge_id', draft.cid).eq('player_number', n);
+  inviteScreen();
+}
+
+async function lockScreen() {
+  if (!draft) return challengeScreen();
+  readStep1();
+  if (!draft.cid && !(await saveDraft())) return;
+  const nums = [...draft.sel];
+  const { data: pl } = nums.length ? await SB.from('players').select('player_number,name,pic').in('player_number', nums) : { data: [] };
+  const { data: joined } = await SB.from('invites').select('player_number,players(name)').eq('challenge_id', draft.cid).neq('player_number', me.player_number);
+  const viaLink = (joined || []).filter(j => !nums.includes(j.player_number));
+  app.innerHTML = stepBar(3) + `
+    <div class="card"><b>${esc(draft.name)}</b> — ${draft.type}
+      <div class="muted">${draft.matchIds.length} match${draft.matchIds.length === 1 ? '' : 'es'}</div></div>
+    <div class="sec">Invited</div>
+    ${(pl || []).map(p => personRow(p, '')).join('') + viaLink.map(j => personRow({ player_number: j.player_number, name: j.players?.name || '?' }, '<span class="muted">via link</span>')).join('')
+      || '<div class="muted">Nobody yet. You can still lock it and share the link later.</div>'}
+    <div class="muted" style="margin:8px 0">Locking sends the invitations and fixes the matches and the players.</div>
+    <button onclick="lockChallenge()">Lock and send 🔒</button>`;
+}
+
+async function lockChallenge() {
+  const rows = [...draft.sel].map(p => ({ challenge_id: draft.cid, player_number: p, status: 'pending' }));
+  if (rows.length) await SB.from('invites').upsert(rows, { onConflict: 'challenge_id,player_number', ignoreDuplicates: true });
+  const { error } = await SB.from('challenges').update({ status: 'open' }).eq('id', draft.cid);
+  if (error) return alert('Error: ' + error.message);
+  draft = null;
+  alert('Challenge locked and sent out.');
   main();
+}
+
+/* ---------- Join by link ---------- */
+
+async function handleJoin(token) {
+  history.replaceState(null, '', location.pathname);
+  localStorage.removeItem('pending_join');
+  const { data, error } = await SB.rpc('claim_invite', { p_token: token, p_player: me.player_number });
+  const r = data || { status: 'bad' };
+  const msg = error ? 'Something went wrong. Try the link again.'
+    : r.status === 'ok' ? `You're in! <b>${esc(r.name)}</b> is waiting for you` + (r.draft ? '. It will appear in Predict once the organiser locks it.' : ' in Predict. Accept the invitation there.')
+    : r.status === 'already' ? `You are already part of <b>${esc(r.name)}</b>.`
+    : r.status === 'full' ? `Sorry, <b>${esc(r.name)}</b> is full. All seats were taken.`
+    : 'This link is not valid.';
+  app.innerHTML = `<div class="card" style="text-align:center">${img(r.status === 'full' || r.status === 'bad' || error ? 'empty_invites.png' : 'sticker_invite.png', 110)}<p>${msg}</p></div>
+    <button onclick="predictScreen()">Go to Predict</button><button class="ghost" onclick="main()">Home</button>`;
 }
 
 /* ---------- Predict ---------- */
