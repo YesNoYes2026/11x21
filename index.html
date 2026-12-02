@@ -166,18 +166,29 @@ async function matchIdsOf(cid) {
 }
 
 function seenKey() { return 'seen_' + me.player_number; }
+// Testing switch: matches that kicked off today (Saudi time) can still be predicted until midnight, then it switches itself off.
+const UNLOCK_UNTIL = Date.parse('2026-12-03T00:00:00+03:00');
+function canPredict(m) {
+  if (m.ft_home != null) return false;
+  const k = Date.parse(m.kickoff);
+  return k > Date.now() || (Date.now() < UNLOCK_UNTIL && k > UNLOCK_UNTIL - 86400000);
+}
+function winnerOf(h, a) { return h == null || a == null ? null : h > a ? 'home' : h < a ? 'away' : 'draw'; }
 function seenSet() { return new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]')); }
 
 async function badge() {
   await loadAll();
   const { pending, accepted } = await myChallenges();
   const seen = seenSet();
-  let results = 0;
+  let results = 0, todo = pending.length;
+  const { data: mine } = await SB.from('predictions').select('challenge_id,match_id,ft_home,ft_away').eq('player_number', me.player_number);
+  const done = new Set((mine || []).filter(p => p.ft_home != null && p.ft_away != null).map(p => p.challenge_id + '_' + p.match_id));
   for (const a of accepted) {
     const ids = await matchIdsOf(a.challenge_id);
     results += ids.filter(id => MAP[id] && MAP[id].ft_home != null && !seen.has(id)).length;
+    todo += ids.filter(id => MAP[id] && canPredict(MAP[id]) && !done.has(a.challenge_id + '_' + id)).length;
   }
-  return { invites: pending.length, results };
+  return { invites: pending.length, results, todo };
 }
 
 /* ---------- Main ---------- */
@@ -202,7 +213,7 @@ async function main() {
       <button class="box pred" onclick="predictScreen()">
         <span class="art">⚽</span>
         <span><span class="txt">Predict results of Challenges</span><br><span class="sub">Invitations and your picks</span></span>
-        ${b.invites ? '<span class="tag">' + b.invites + ' new</span>' : ''}
+        ${b.todo ? '<span class="tag">' + b.todo + ' to do</span>' : ''}
       </button>
       <button class="box view" onclick="scoresScreen()">
         <span class="art">🏆</span>
@@ -245,7 +256,7 @@ function setPic(file) {
 async function challengeScreen() {
   await loadAll();
   const now = Date.now();
-  const ms = Object.values(MAP).filter(m => m.ft_home == null && new Date(m.kickoff).getTime() > now);
+  const ms = Object.values(MAP).filter(canPredict);
   app.innerHTML = `
     <div class="sec">New challenge</div>
     <select id="ctype">
@@ -316,7 +327,7 @@ async function respond(cid, status) {
 async function predictCard(cid, ch) {
   const ids = await matchIdsOf(cid);
   const ms = ids.map(id => MAP[id]).filter(Boolean).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
-  const open = ms.filter(m => m.ft_home == null);
+  const open = ms.filter(canPredict);
   if (!open.length) return '';
 
   const { data: preds } = await SB.from('predictions').select('*').eq('challenge_id', cid);
@@ -329,14 +340,13 @@ async function predictCard(cid, ch) {
   for (const m of open) {
     const p = mine[m.id] || {};
     const k = `${cid}_${m.id}`;
-    const started = Date.now() >= new Date(m.kickoff).getTime();
     h += `<div class="match"><b>${esc(m.home)} v ${esc(m.away)}</b> <span class="muted">${kick(m.kickoff)}</span>
       <div class="row">
-        <input id="f_${k}_h" placeholder="${esc(m.home)}" inputmode="numeric" value="${p.ft_home ?? ''}" onchange="checkPred('${k}',${ch.type})">
-        <input id="f_${k}_a" placeholder="${esc(m.away)}" inputmode="numeric" value="${p.ft_away ?? ''}" onchange="checkPred('${k}',${ch.type})">
+        <input id="f_${k}_h" placeholder="${esc(m.home)}" inputmode="numeric" value="${p.ft_home ?? ''}" oninput="autoW('${k}')" onchange="checkPred('${k}',${ch.type})">
+        <input id="f_${k}_a" placeholder="${esc(m.away)}" inputmode="numeric" value="${p.ft_away ?? ''}" oninput="autoW('${k}')" onchange="checkPred('${k}',${ch.type})">
       </div>
-      <select id="w_${k}" onchange="checkPred('${k}',${ch.type})">
-        <option value="">Winner</option>${opt(p.winner, [['home', m.home + ' wins'], ['draw', 'Draw'], ['away', m.away + ' wins']])}
+      <select id="w_${k}" disabled>
+        <option value="">Winner (set automatically from your score)</option>${opt(winnerOf(p.ft_home, p.ft_away), [['home', m.home + ' wins'], ['draw', 'Draw'], ['away', m.away + ' wins']])}
       </select>`;
     if (ch.type === 21) {
       h += `<div class="row">
@@ -346,13 +356,6 @@ async function predictCard(cid, ch) {
         <select id="fs_${k}" onchange="checkPred('${k}',21)">
           <option value="">First to score</option>${opt(p.first_scorer, [['home', m.home], ['away', m.away], ['none', 'No one']])}
         </select>`;
-    }
-    if (started) {
-      const others = (preds || []).filter(x => x.match_id === m.id);
-      h += others.length
-        ? `<div class="muted" style="margin-top:4px">Everyone's picks (kickoff passed):</div>` +
-          others.map(x => `<div class="pick">${esc(names[x.player_number] || '?')}: ${esc(describe(x, m))}</div>`).join('')
-        : '';
     }
     h += `</div>`;
   }
@@ -371,19 +374,21 @@ function describe(p, m) {
   return s;
 }
 
+// Winner is worked out from the predicted score.
+function autoW(k) {
+  const w = $(`w_${k}`); if (!w) return;
+  const v = id => { const e = $(id); return e ? num(e.value) : null; };
+  w.value = winnerOf(v(`f_${k}_h`), v(`f_${k}_a`)) || '';
+}
+
 // Blocks picks that contradict each other, and resets the field that conflicts.
 function checkPred(k, type) {
   const [, mid] = k.split('_');
   const m = MAP[mid] || { home: 'Home', away: 'Away' };
   const g = id => { const e = $(id); return e ? e.value : ''; };
   const fh = num(g(`f_${k}_h`)), fa = num(g(`f_${k}_a`));
-  const w = $(`w_${k}`);
   const msgs = [];
-
-  if (fh != null && fa != null && w.value) {
-    const real = fh > fa ? 'home' : fh < fa ? 'away' : 'draw';
-    if (w.value !== real) { w.value = ''; msgs.push('Winner cleared: it does not match the score.'); }
-  }
+  autoW(k);
 
   if (type === 21) {
     const hh = num(g(`h_${k}_h`)), ha = num(g(`h_${k}_a`));
@@ -410,7 +415,7 @@ async function savePredictions(cid, type) {
     const r = {
       challenge_id: cid, player_number: me.player_number, match_id: mid,
       ft_home: num(g(`f_${k}_h`)), ft_away: num(g(`f_${k}_a`)),
-      winner: g(`w_${k}`) || null
+      winner: winnerOf(num(g(`f_${k}_h`)), num(g(`f_${k}_a`)))
     };
     if (type === 21) {
       r.ht_home = num(g(`h_${k}_h`));
@@ -471,6 +476,7 @@ function setView(v) { scoreView = v; scoresScreen(); }
 async function scoreCard(cid, ch) {
   const ids = await matchIdsOf(cid);
   const ms = ids.map(id => MAP[id]).filter(Boolean).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  if (!ms.length) return '';
   const played = ms.filter(m => m.ft_home != null);
   const ended = ms.length > 0 && played.length === ms.length;
   if (scoreView === 'ended' && !ended) return '';
@@ -505,6 +511,7 @@ async function scoreCard(cid, ch) {
     for (const mb of members) {
       const p = (preds || []).find(x => x.player_number === mb.n && x.match_id === m.id);
       if (!p) { h += `<div class="pick">${esc(mb.name)}: no prediction</div>`; continue; }
+      if (mb.n !== me.player_number && canPredict(m)) { h += `<div class="pick">${esc(mb.name)}: picked ✓ <span class="muted">(hidden until the match starts)</span></div>`; continue; }
       const v = isPlayed ? pts(p, m, ch.type) : null;
       h += `<div class="pick">${esc(mb.name)}: ${esc(describe(p, m))}${v != null ? ` → <b>${v} pts</b>` : ''}</div>`;
     }
