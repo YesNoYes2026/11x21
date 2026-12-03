@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>11x21</title>
+<link rel="preconnect" href="https://hbyhfjumwstmvasewhot.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
 <style>
   body{font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:12px;background:#111;color:#eee}
   h1{color:#ffb000;margin:4px 0 10px}
@@ -24,7 +29,6 @@
 </style>
 <style>
   /* ---- 11x21 design system (applies to every page) ---- */
-  @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap');
   :root{
     --pitch:#2e7d32; --pitch-dark:#1b5e20; --paper:#fbf6ea; --ink:#14213d;
     --green:#4caf50; --pink:#ef6c8f; --blue:#2196f3; --amber:#ffb000; --purple:#8e5ce6;
@@ -73,6 +77,13 @@
   .pcard .muted{color:#fff}
   .fixrow{display:flex;align-items:center;gap:10px;background:var(--fbanner) center/100% 100% no-repeat;min-height:64px;padding:8px 8% ;margin:6px 0;font-weight:600;color:var(--ink)}
   .fixrow input{width:auto;margin:0}
+  .tagline{font-family:'Fredoka',sans-serif;font-weight:700;font-size:19px;letter-spacing:3px;color:#fff;background:rgba(20,33,61,.78);display:table;margin:-2px auto 0;padding:1px 16px 3px;border-radius:14px;text-shadow:none}
+  .onbg{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);margin:4px 2px}
+  .foot{text-align:center;font-size:11px;color:#fff;opacity:.8;text-shadow:0 1px 0 rgba(0,0,0,.4);margin-top:14px}
+  body:has(.home){padding-bottom:10px}
+  .home .imgbtn{width:fit-content;margin:6px auto}
+  .home .imgbtn img{width:auto;max-width:100%;height:max(66px,calc((100vh - 430px)/3));height:max(66px,calc((100dvh - 430px)/3))}
+  .home .logout{display:block;margin:8px auto 0;background:none;border:0;box-shadow:none;color:#fff;text-decoration:underline;font-size:14px;width:auto;padding:4px 10px;text-shadow:0 1px 0 rgba(0,0,0,.5)}
   .ident{display:flex;align-items:center;gap:12px}
   .ident b{font-size:18px}
 </style>
@@ -80,6 +91,7 @@
 <body>
 <h1 id="logo" style="text-align:center;margin:4px 0 10px"></h1>
 <div id="app">Loading…</div>
+<div class="foot">Unofficial fan game · not affiliated with any club or league</div>
 <input id="pic" type="file" accept="image/*" hidden>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -92,11 +104,11 @@ let me = null, MAP = {}, scoreView = 'active';
 const SKIN = 'sticker';
 const ART = n => `skins/${SKIN}/${n}`;
 const img = (n, h, extra = '') => `<img src="${ART(n)}" alt="" style="height:${h}px;vertical-align:middle;${extra}">`;
-document.documentElement.style.setProperty('--pbanner', `url(${ART('banner_player.png')})`);
-document.documentElement.style.setProperty('--fbanner', `url(${ART('banner_fixture.png')})`);
-document.documentElement.style.setProperty('--bgimg', `url(${ART('bg_pitch.jpg')})`);
-document.documentElement.style.setProperty('--texcard', `url(${ART('tex_card.jpg')})`);
-document.documentElement.style.setProperty('--texvivid', `url(${ART('tex_vivid.jpg')})`);
+document.documentElement.style.setProperty('--pbanner', `url(${ART('banner_player.webp')})`);
+document.documentElement.style.setProperty('--fbanner', `url(${ART('banner_fixture.webp')})`);
+document.documentElement.style.setProperty('--bgimg', `url(${ART('bg_pitch.webp')})`);
+document.documentElement.style.setProperty('--texcard', `url(${ART('tex_card.webp')})`);
+document.documentElement.style.setProperty('--texvivid', `url(${ART('tex_vivid.webp')})`);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => (v === '' || v == null) ? null : Number(v);
@@ -105,12 +117,12 @@ const opt = (cur, list) => list.map(([v, l]) => `<option value="${esc(v)}" ${cur
 const kick = iso => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' KSA';
 const avatar = (p, s = 48) => p && p.pic
   ? `<img src="${p.pic}" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover">`
-  : `<img src="${ART('avatar_default.png')}" style="width:${s}px;height:${s}px;object-fit:contain">`;
+  : `<img src="${ART('avatar_default.webp')}" style="width:${s}px;height:${s}px;object-fit:contain">`;
 
 /* ---------- Start and sign-in ---------- */
 
 async function init() {
-  $('logo').innerHTML = `<img src="${ART('logo.png')}" alt="11x21" style="height:110px">`;
+  $('logo').innerHTML = `<img src="${ART('logo.webp')}" alt="11x21" style="height:100px"><div class="tagline">prediction game</div>`;
   $('pic').onchange = e => setPic(e.target.files[0]);
   const jm = location.hash.match(/^#join=([\w-]+)/);
   if (jm) localStorage.setItem('pending_join', jm[1]);
@@ -174,9 +186,12 @@ function logout() {
 
 /* ---------- Shared data helpers ---------- */
 
-async function loadAll() {
+let mapAt = 0;
+async function loadAll(force) {
+  if (!force && Date.now() - mapAt < 30000 && Object.keys(MAP).length) return MAP;
   const { data } = await SB.from('matches').select('*').order('kickoff');
   MAP = Object.fromEntries((data || []).map(m => [m.id, m]));
+  mapAt = Date.now();
   return MAP;
 }
 
@@ -208,16 +223,21 @@ function winnerOf(h, a) { return h == null || a == null ? null : h > a ? 'home' 
 function seenSet() { return new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]')); }
 
 async function badge() {
-  await loadAll();
-  const { pending, accepted } = await myChallenges();
+  const [, { pending, accepted }, { data: mine }] = await Promise.all([
+    loadAll(),
+    myChallenges(),
+    SB.from('predictions').select('challenge_id,match_id,ft_home,ft_away').eq('player_number', me.player_number)
+  ]);
   const seen = seenSet();
   let results = 0, todo = pending.length;
-  const { data: mine } = await SB.from('predictions').select('challenge_id,match_id,ft_home,ft_away').eq('player_number', me.player_number);
   const done = new Set((mine || []).filter(p => p.ft_home != null && p.ft_away != null).map(p => p.challenge_id + '_' + p.match_id));
-  for (const a of accepted) {
-    const ids = await matchIdsOf(a.challenge_id);
-    results += ids.filter(id => MAP[id] && MAP[id].ft_home != null && !seen.has(id)).length;
-    todo += ids.filter(id => MAP[id] && canPredict(MAP[id]) && !done.has(a.challenge_id + '_' + id)).length;
+  const cids = accepted.map(a => a.challenge_id);
+  const { data: cm } = cids.length ? await SB.from('challenge_matches').select('challenge_id,match_id').in('challenge_id', cids) : { data: [] };
+  for (const x of cm || []) {
+    const m = MAP[x.match_id];
+    if (!m) continue;
+    if (m.ft_home != null && !seen.has(x.match_id)) results++;
+    if (canPredict(m) && !done.has(x.challenge_id + '_' + x.match_id)) todo++;
   }
   return { invites: pending.length, results, todo };
 }
@@ -225,8 +245,7 @@ async function badge() {
 /* ---------- Main ---------- */
 
 async function main() {
-  const b = await badge();
-  app.innerHTML = `
+  app.innerHTML = `<div class="home">
     <div class="pcard">
       <span onclick="$('pic').click()" title="Change picture" style="cursor:pointer;position:relative">${avatar(me, 64)}<span style="position:absolute;right:-4px;bottom:-4px;background:#fff;color:#14213d;border-radius:50%;width:22px;height:22px;font-size:13px;display:flex;align-items:center;justify-content:center;text-shadow:none">✎</span></span>
       <div style="flex:1">
@@ -235,12 +254,17 @@ async function main() {
         <button class="ghost small" onclick="copyNum()" style="margin-top:4px">Copy number</button>
       </div>
     </div>
-    <button class="imgbtn" onclick="challengeScreen()"><img src="${ART('btn_setup.png')}" alt="Set up a Challenge"></button>
-    <button class="imgbtn" onclick="predictScreen()"><img src="${ART('btn_predict.png')}" alt="Predict results of Challenges">
-      ${b.todo ? '<span class="tag"></span>' : ''}</button>
-    <button class="imgbtn" onclick="scoresScreen()"><img src="${ART('btn_results.png')}" alt="View results of Challenges">
-      ${b.results ? '<span class="tag"></span>' : ''}</button>
-    <button class="imgbtn" onclick="logout()" style="width:62%;margin-left:auto;margin-right:auto"><img src="${ART('btn_logout.png')}" alt="Log out"></button>`;
+    <button class="imgbtn" onclick="challengeScreen()"><img src="${ART('btn_setup.webp')}" alt="Set up a Challenge"></button>
+    <button class="imgbtn" id="b_pred" onclick="predictScreen()"><img src="${ART('btn_predict.webp')}" alt="Predict results of Challenges"></button>
+    <button class="imgbtn" id="b_res" onclick="scoresScreen()"><img src="${ART('btn_results.webp')}" alt="View results of Challenges"></button>
+    <button class="logout" onclick="logout()">Log out</button></div>`;
+  // The red dots arrive a moment later so the page itself appears instantly.
+  try {
+    const b = await badge();
+    if (!$('b_pred')) return;
+    if (b.todo) $('b_pred').insertAdjacentHTML('beforeend', '<span class="tag"></span>');
+    if (b.results) $('b_res').insertAdjacentHTML('beforeend', '<span class="tag"></span>');
+  } catch (e) {}
 }
 
 function copyNum() {
@@ -270,15 +294,15 @@ function setPic(file) {
   img.src = URL.createObjectURL(file);
 }
 
-/* ---------- Challenge set-up: Select → Invite → Lock ---------- */
+/* ---------- Challenge set-up: Select → Invite and send ---------- */
 
 let draft = null;   // { cid, type, name, matchIds:[], sel:Set, token }
 
-function newDraft() { return { cid: null, type: 11, name: '', matchIds: [], sel: new Set(), token: null }; }
+function newDraft() { return { cid: null, type: 11, name: '', matchIds: [], sel: new Set(), seats: 0, link: null }; }
 
 function stepBar(step) {
   const t = (n, label, fn) => `<button class="${step === n ? 'sel' : 'ghost'} small" style="flex:1;margin:0" onclick="${fn}">${n}. ${label}</button>`;
-  return `<div class="row" style="gap:6px;margin-bottom:8px">${t(1, 'Select', 'challengeScreen()')}${t(2, 'Invite', 'goInvite()')}${t(3, 'Lock', 'lockScreen()')}</div>`;
+  return `<div class="row" style="gap:6px;margin-bottom:8px">${t(1, 'Select', 'challengeScreen()')}${t(2, 'Invite and send', 'goInvite()')}</div>`;
 }
 
 async function challengeScreen() {
@@ -295,7 +319,7 @@ async function challengeScreen() {
     ${ms.length ? ms.map(m => `
       <label class="fixrow"><input type="checkbox" class="cm" value="${m.id}" ${draft.matchIds.includes(m.id) ? 'checked' : ''}>
         <span>${esc(m.home)} v ${esc(m.away)}<br><span class="muted">${kick(m.kickoff)}</span></span></label>`).join('')
-      : `<div class="card muted" style="text-align:center">${img('empty_matches.png', 120)}<br>No upcoming matches yet.</div>`}
+      : `<div class="card muted" style="text-align:center">${img('empty_matches.webp', 120)}<br>No upcoming matches yet.</div>`}
     <button onclick="goInvite()">Next: invite players →</button>
     <button class="ghost" onclick="cancelDraft()">Cancel</button>`;
 }
@@ -362,27 +386,34 @@ async function inviteScreen() {
       if (p && p.player_number !== me.player_number && !friendNums.has(p.player_number) && !seen.has(p.player_number)) { seen.add(p.player_number); recents.push(p); }
     }
   }
-  const viaLink = (joined || []).filter(j => j.via_token && j.players);
   const link = (links || [])[0];
-  const used = link ? viaLink.filter(j => j.via_token === link.token).length : 0;
+  draft.link = link || null;
+  const viaLink = link ? (joined || []).filter(j => j.via_token === link.token && j.players) : [];
 
   const pick = p => `<input type="checkbox" style="width:auto" ${draft.sel.has(p.player_number) ? 'checked' : ''} onchange="toggleSel(${p.player_number},this.checked)">`;
   app.innerHTML = stepBar(2) + `
-    <div class="sec">Friends</div>
+    <div class="sec">Favorite challengers</div>
     ${friends.length ? friends.map(p => personRow(p, `<button class="ghost small" title="Remove from friends" onclick="unfriend(${p.player_number})">★</button>${pick(p)}`)).join('')
-      : '<div class="muted">No friends yet. Add by player number, or star a recent player.</div>'}
-    <div class="row" style="margin-top:6px"><input id="addnum" placeholder="Add by player number" inputmode="numeric"><button class="small" style="width:50%" onclick="addFriend()">Add friend</button></div>
-    ${recents.length ? `<div class="sec">Recent players</div>` + recents.map(p => personRow(p, `<button class="ghost small" title="Add to friends" onclick="befriend(${p.player_number})">☆</button>${pick(p)}`)).join('') : ''}
-    <div class="sec">Invite by link</div>
+      : '<div class="onbg">No favorites yet. Add by player number, or star a recent challenger.</div>'}
+    <div class="row" style="margin-top:6px"><input id="addnum" placeholder="Add by player number" inputmode="numeric"><button class="small" style="width:50%" onclick="addFriend()">Add favorite</button></div>
+    <div class="sec">Recent challengers</div>
+    ${recents.length ? recents.map(p => personRow(p, `<button class="ghost small" title="Add to favorites" onclick="befriend(${p.player_number})">☆</button>${pick(p)}`)).join('')
+      : '<div class="onbg">People you play challenges with will show up here. Tap ☆ to make one a favorite.</div>'}
+    <div class="sec">Invite challengers via a link</div>
     ${link ? `
-      <div class="card">Link for <b>${link.seats}</b> seat${link.seats > 1 ? 's' : ''} — <b>${used}</b> taken, <b>${link.seats - used}</b> left.
-        <div class="muted" style="margin:4px 0">Whoever opens it first takes a seat. Nobody copies a code.</div>
-        <button onclick="shareLink('${link.token}')">Send link</button>
-        ${viaLink.filter(j => j.via_token === link.token).map(j => personRow(j.players, `<button class="ghost small" onclick="removeJoined(${j.players.player_number})">Remove</button>`)).join('')}
-        <button class="ghost small" onclick="inviteScreen()" style="margin-top:6px">Refresh</button>
-      </div>`
-      : `<div class="row"><input id="seats" placeholder="How many seats?" inputmode="numeric" value="1"><button class="small" style="width:50%" onclick="makeLink()">Create link</button></div>`}
-    <button onclick="lockScreen()" style="margin-top:10px">Next: lock →</button>`;
+      <div class="card">A link for <b>${link.seats}</b> seat${link.seats > 1 ? 's' : ''} already exists — <b>${viaLink.length}</b> taken.
+        ${viaLink.map(j => personRow(j.players, `<button class="ghost small" onclick="removeJoined(${j.players.player_number})">Remove</button>`)).join('')}</div>`
+      : `<div class="row"><input id="seats" placeholder="Seats for people not in your lists" inputmode="numeric" value="${draft.seats || ''}" oninput="draft.seats=Math.max(0,Math.min(50,Number(this.value)||0));updSend()"></div>
+         <div class="onbg" style="font-size:13px">Leave empty for no link. Whoever opens it first takes a seat. Nobody copies a code. It closes when the seats are gone or the first match kicks off.</div>`}
+    <div class="onbg" style="margin:10px 0 0">Sending fixes the matches and the players.</div>
+    <button id="sendbtn" onclick="sendAll()">Send</button>`;
+  updSend();
+}
+
+function updSend() {
+  const b = $('sendbtn'); if (!b) return;
+  const newLink = !draft.link && (draft.seats || 0) > 0;
+  b.textContent = newLink ? 'Send and generate link 🔒' : 'Send invites 🔒';
 }
 
 function toggleSel(n, on) { on ? draft.sel.add(n) : draft.sel.delete(n); }
@@ -398,18 +429,10 @@ async function addFriend() {
 async function befriend(n) { await SB.from('friends').upsert({ owner: me.player_number, friend: n }); inviteScreen(); }
 async function unfriend(n) { await SB.from('friends').delete().eq('owner', me.player_number).eq('friend', n); draft.sel.delete(n); inviteScreen(); }
 
-async function makeLink() {
-  const seats = Math.max(1, Math.min(50, Number($('seats').value) || 1));
-  const token = Array.from(crypto.getRandomValues(new Uint8Array(9))).map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
-  const { error } = await SB.from('invite_links').insert({ token, challenge_id: draft.cid, seats, created_by: me.player_number });
-  if (error) return alert('Error: ' + error.message);
-  inviteScreen();
-}
-
 function linkUrl(token) { return location.origin + location.pathname + '#join=' + token; }
 
-async function shareLink(token) {
-  const text = `Join my 11x21 challenge "${draft.name}": ${linkUrl(token)}`;
+async function shareLink(token, name) {
+  const text = `Join my 11x21 challenge "${name}": ${linkUrl(token)}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { return; } }
   if (navigator.clipboard) { await navigator.clipboard.writeText(text); alert('Message copied. Paste it into WhatsApp.'); }
   else prompt('Copy this message:', text);
@@ -420,32 +443,40 @@ async function removeJoined(n) {
   inviteScreen();
 }
 
-async function lockScreen() {
-  if (!draft) return challengeScreen();
-  readStep1();
-  if (!draft.cid && !(await saveDraft())) return;
+// One action: invites go out, the link is created, the challenge is locked.
+async function sendAll() {
+  const seats = draft.link ? 0 : (draft.seats || 0);
   const nums = [...draft.sel];
-  const { data: pl } = nums.length ? await SB.from('players').select('player_number,name,pic').in('player_number', nums) : { data: [] };
-  const { data: joined } = await SB.from('invites').select('player_number,players(name)').eq('challenge_id', draft.cid).neq('player_number', me.player_number);
-  const viaLink = (joined || []).filter(j => !nums.includes(j.player_number));
-  app.innerHTML = stepBar(3) + `
-    <div class="card"><b>${esc(draft.name)}</b> — ${draft.type}
-      <div class="muted">${draft.matchIds.length} match${draft.matchIds.length === 1 ? '' : 'es'}</div></div>
-    <div class="sec">Invited</div>
-    ${(pl || []).map(p => personRow(p, '')).join('') + viaLink.map(j => personRow({ player_number: j.player_number, name: j.players?.name || '?' }, '<span class="muted">via link</span>')).join('')
-      || '<div class="muted">Nobody yet. You can still lock it and share the link later.</div>'}
-    <div class="muted" style="margin:8px 0">Locking sends the invitations and fixes the matches and the players.</div>
-    <button onclick="lockChallenge()">Lock and send 🔒</button>`;
+  if (!nums.length && !seats && !draft.link) return alert('Tick at least one player, or ask for link seats.');
+  const btn = $('sendbtn'); if (btn) btn.disabled = true;
+  if (nums.length) {
+    const rows = nums.map(p => ({ challenge_id: draft.cid, player_number: p, status: 'pending' }));
+    const { error } = await SB.from('invites').upsert(rows, { onConflict: 'challenge_id,player_number', ignoreDuplicates: true });
+    if (error) { if (btn) btn.disabled = false; return alert('Error: ' + error.message); }
+  }
+  let token = draft.link ? draft.link.token : null, total = draft.link ? draft.link.seats : 0;
+  if (seats > 0) {
+    token = Array.from(crypto.getRandomValues(new Uint8Array(9))).map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
+    const { error } = await SB.from('invite_links').insert({ token, challenge_id: draft.cid, seats, created_by: me.player_number });
+    if (error) { if (btn) btn.disabled = false; return alert('Error: ' + error.message); }
+    total = seats;
+  }
+  const { error } = await SB.from('challenges').update({ status: 'open' }).eq('id', draft.cid);
+  if (error) { if (btn) btn.disabled = false; return alert('Error: ' + error.message); }
+  const done = { name: draft.name, type: draft.type, n: draft.matchIds.length, people: nums.length, token, seats: total };
+  draft = null;
+  sentScreen(done);
 }
 
-async function lockChallenge() {
-  const rows = [...draft.sel].map(p => ({ challenge_id: draft.cid, player_number: p, status: 'pending' }));
-  if (rows.length) await SB.from('invites').upsert(rows, { onConflict: 'challenge_id,player_number', ignoreDuplicates: true });
-  const { error } = await SB.from('challenges').update({ status: 'open' }).eq('id', draft.cid);
-  if (error) return alert('Error: ' + error.message);
-  draft = null;
-  alert('Challenge locked and sent out.');
-  main();
+function sentScreen(d) {
+  app.innerHTML = `
+    <div class="card" style="text-align:center">${img('sticker_locked.webp', 96)}
+      <h2 style="margin:6px 0">Sent and locked</h2>
+      <div><b>${esc(d.name)}</b> — ${d.type} · ${d.n} match${d.n === 1 ? '' : 'es'}</div>
+      <div class="muted" style="margin-top:6px">${d.people} invitation${d.people === 1 ? '' : 's'} sent${d.token ? ` · link for ${d.seats} seat${d.seats === 1 ? '' : 's'} ready` : ''}.</div>
+    </div>
+    ${d.token ? `<button onclick="shareLink('${d.token}','${esc(d.name).replace(/'/g, '')}')">Send link</button>` : ''}
+    <button class="ghost" onclick="main()">Done</button>`;
 }
 
 /* ---------- Join by link ---------- */
@@ -459,8 +490,9 @@ async function handleJoin(token) {
     : r.status === 'ok' ? `You're in! <b>${esc(r.name)}</b> is waiting for you` + (r.draft ? '. It will appear in Predict once the organiser locks it.' : ' in Predict. Accept the invitation there.')
     : r.status === 'already' ? `You are already part of <b>${esc(r.name)}</b>.`
     : r.status === 'full' ? `Sorry, <b>${esc(r.name)}</b> is full. All seats were taken.`
+    : r.status === 'closed' ? `Sorry, <b>${esc(r.name)}</b> has already started, so the link is closed.`
     : 'This link is not valid.';
-  app.innerHTML = `<div class="card" style="text-align:center">${img(r.status === 'full' || r.status === 'bad' || error ? 'empty_invites.png' : 'sticker_invite.png', 110)}<p>${msg}</p></div>
+  app.innerHTML = `<div class="card" style="text-align:center">${img(r.status === 'full' || r.status === 'closed' || r.status === 'bad' || error ? 'empty_invites.webp' : 'sticker_invite.webp', 110)}<p>${msg}</p></div>
     <button onclick="predictScreen()">Go to Predict</button><button class="ghost" onclick="main()">Home</button>`;
 }
 
@@ -477,14 +509,14 @@ async function predictScreen() {
           <button onclick="respond(${i.challenge_id},'accepted')">Accept</button>
           <button class="ghost" onclick="respond(${i.challenge_id},'declined')">Decline</button>
         </div></div>`).join('')
-    : `<div class="card muted" style="text-align:center">${img('empty_invites.png',110)}<br>No invitations.</div>`;
+    : `<div class="card muted" style="text-align:center">${img('empty_invites.webp',110)}<br>No invitations.</div>`;
   h += `<div class="sec">Your challenges</div>`;
   let any = false;
   for (const a of accepted) {
     const card = await predictCard(a.challenge_id, a.challenges);
     if (card) { any = true; h += card; }
   }
-  if (!any) h += `<div class="card muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No open challenges. Accept an invitation or create one.</div>`;
+  if (!any) h += `<div class="card muted" style="text-align:center">${img('empty_challenges.webp',120)}<br>No open challenges. Accept an invitation or create one.</div>`;
   app.innerHTML = h + back();
 }
 
@@ -637,7 +669,7 @@ async function scoresScreen() {
        <button class="${scoreView === 'active' ? 'sel' : 'ghost'}" onclick="setView('active')">Active</button>
        <button class="${scoreView === 'ended' ? 'sel' : 'ghost'}" onclick="setView('ended')">Ended</button>
      </div>` +
-    (cards || `<div class="card muted" style="text-align:center">${img('empty_challenges.png',120)}<br>No ${scoreView} challenges.</div>`) + back();
+    (cards || `<div class="card muted" style="text-align:center">${img('empty_challenges.webp',120)}<br>No ${scoreView} challenges.</div>`) + back();
 }
 
 function setView(v) { scoreView = v; scoresScreen(); }
@@ -667,9 +699,9 @@ async function scoreCard(cid, ch) {
   const ranked = rows.map(r => ({ ...r, rank: rows.filter(o => o.total > r.total).length + 1 }));
 
   let h = `<div class="cardv"><div class="in"><b>${esc(ch.name)}</b> — ${ch.type}
-    <span class="muted">${ended ? img('sticker_ended.png', 22) + ' ended' : `(${played.length}/${ms.length} played)`}</span>
+    <span class="muted">${ended ? img('sticker_ended.webp', 22) + ' ended' : `(${played.length}/${ms.length} played)`}</span>
     <table><tr><th>#</th><th>Player</th><th>Points</th></tr>
-      ${ranked.map(r => `<tr><td>${r.total > 0 && r.rank <= 3 ? img('medal_' + r.rank + '.png', 28) : r.rank}</td><td>${esc(r.name)}</td><td>${r.total}</td></tr>`).join('')}
+      ${ranked.map(r => `<tr><td>${r.total > 0 && r.rank <= 3 ? img('medal_' + r.rank + '.webp', 28) : r.rank}</td><td>${esc(r.name)}</td><td>${r.total}</td></tr>`).join('')}
     </table>
     <div class="sec">Predictions by match</div>`;
 
@@ -680,9 +712,9 @@ async function scoreCard(cid, ch) {
     for (const mb of members) {
       const p = (preds || []).find(x => x.player_number === mb.n && x.match_id === m.id);
       if (!p) { h += `<div class="pick">${esc(mb.name)}: no prediction</div>`; continue; }
-      if (mb.n !== me.player_number && canPredict(m)) { h += `<div class="pick">${esc(mb.name)}: ${img('sticker_locked.png', 20)} picked ✓ <span class="muted">(hidden until the match starts)</span></div>`; continue; }
+      if (mb.n !== me.player_number && canPredict(m)) { h += `<div class="pick">${esc(mb.name)}: ${img('sticker_locked.webp', 20)} picked ✓ <span class="muted">(hidden until the match starts)</span></div>`; continue; }
       const v = isPlayed ? pts(p, m, ch.type) : null;
-      h += `<div class="pick">${esc(mb.name)}: ${esc(describe(p, m))}${v != null ? ` → <b>${v} pts</b>` : ''}${isPlayed && p.ft_home === m.ft_home && p.ft_away === m.ft_away ? ' ' + img('sticker_exact.png', 22) : ''}</div>`;
+      h += `<div class="pick">${esc(mb.name)}: ${esc(describe(p, m))}${v != null ? ` → <b>${v} pts</b>` : ''}${isPlayed && p.ft_home === m.ft_home && p.ft_away === m.ft_away ? ' ' + img('sticker_exact.webp', 22) : ''}</div>`;
     }
     h += `</div>`;
   }
