@@ -94,6 +94,11 @@
   .home .imgbtn{width:fit-content;margin:6px auto}
   .home .imgbtn img{width:auto;max-width:100%;height:max(66px,calc((100vh - 430px)/3));height:max(66px,calc((100dvh - 430px)/3))}
   .home .logout{display:block;margin:8px auto 0;background:none;border:0;box-shadow:none;color:#fff;text-decoration:underline;font-size:14px;width:auto;padding:4px 10px;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+  .fx{flex:1;min-width:0;line-height:1.2}
+  .fxn{display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .fxn .vs{font-weight:600;font-size:13px}
+  .cr{width:28px;height:28px;object-fit:contain;flex:0 0 28px}
+  .lcr{width:34px;height:34px;object-fit:contain;flex:0 0 34px}
   .ident{display:flex;align-items:center;gap:12px}
   .ident b{font-size:18px}
 </style>
@@ -120,6 +125,10 @@ document.documentElement.style.setProperty('--bgimg', `url(${ART('bg_pitch.webp'
 document.documentElement.style.setProperty('--texcard', `url(${ART('tex_card.webp')})`);
 document.documentElement.style.setProperty('--texvivid', `url(${ART('tex_vivid.webp')})`);
 const $ = id => document.getElementById(id);
+// Crests are optional: a missing picture simply hides itself.
+const slug = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const crest = n => `<img class="cr" src="crests/${slug(n)}.webp" alt="" onerror="this.style.display='none'">`;
+const lcrest = l => `<img class="lcr" src="crests/league_${l === 'Premier League' ? 'pl' : l === 'Saudi Pro League' ? 'spl' : slug(l)}.webp" alt="" onerror="this.style.display='none'">`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => (v === '' || v == null) ? null : Number(v);
 const back = () => `<button class="ghost" onclick="main()" style="margin-top:10px">← Back</button>`;
@@ -209,8 +218,10 @@ function logout() {
 let mapAt = 0;
 async function loadAll(force) {
   if (!force && Date.now() - mapAt < 30000 && Object.keys(MAP).length) return MAP;
-  const { data } = await SB.from('matches').select('*').order('kickoff');
-  MAP = Object.fromEntries((data || []).map(m => [m.id, m]));
+  const [{ data }, { data: cl }] = await Promise.all([SB.from('matches').select('*').order('kickoff'), SB.from('clubs').select('*')]);
+  const short = Object.fromEntries((cl || []).map(c => [c.api_name, c.short]));
+  // Show short club names everywhere; the full name is kept in hfull/afull.
+  MAP = Object.fromEntries((data || []).map(m => [m.id, { ...m, hfull: m.home, afull: m.away, home: short[m.home] || m.home, away: short[m.away] || m.away }]));
   mapAt = Date.now();
   return MAP;
 }
@@ -349,7 +360,7 @@ async function challengeScreen() {
     <div class="sec">Pick the matches</div>
     ${ms.length ? ms.map(m => `
       <label class="fixrow"><input type="checkbox" class="cm" value="${m.id}" ${draft.matchIds.includes(m.id) ? 'checked' : ''}>
-        <span>${esc(m.home)} v ${esc(m.away)}<br><span class="muted">${kick(m.kickoff)}</span></span></label>`).join('')
+        <span class="fx"><span class="fxn">${crest(m.home)}<span>${esc(m.home)}</span><span class="vs">v</span><span>${esc(m.away)}</span>${crest(m.away)}</span><span class="muted">${kick(m.kickoff)}</span></span>${lcrest(m.league)}</label>`).join('')
       : `<div class="card muted" style="text-align:center">${img('empty_matches.webp', 120)}<br>No upcoming matches yet.</div>`}
     <button onclick="goInvite()">Next: invite players →</button>
     <button class="ghost" onclick="cancelDraft()">Cancel</button>`;
