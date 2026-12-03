@@ -751,7 +751,7 @@ function scoreCard(cid, ch, B) {
     }
     return { ...mb, total };
   }).sort((a, b) => b.total - a.total);
-  const ranked = rows.map(r => ({ ...r, rank: rows.filter(o => o.total > r.total).length + 1 }));
+  const ranked = rows.map(r => ({ ...r, rank: new Set(rows.filter(o => o.total > r.total).map(o => o.total)).size + 1 }));
 
   let h = `<div class="cardv"><div class="in"><b>${esc(ch.name)}</b> — ${ch.type}
     <span class="muted">${ended ? img('sticker_ended.webp', 22) + ' ended' : `(${played.length}/${ms.length} played)`}</span>
