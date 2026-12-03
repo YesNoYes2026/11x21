@@ -36,9 +36,11 @@
   }
   body{
     font-family:'Fredoka',system-ui,sans-serif; max-width:520px; min-height:100vh;
-    background:var(--pitch) var(--bgimg) center top / cover no-repeat fixed;
+    background:var(--pitch);
     color:var(--ink); padding:14px 14px 90px;
   }
+  /* Pitch lives on its own pinned layer: iOS ignores background-attachment:fixed, this works on every phone browser */
+  body::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;background:var(--pitch) var(--bgimg) center top / cover no-repeat;pointer-events:none}
   h1{font-family:'Fredoka',sans-serif;font-weight:700;font-size:44px;color:#fff;text-shadow:0 4px 0 var(--pitch-dark),0 6px 0 rgba(0,0,0,.2);margin:6px 0 14px;letter-spacing:1px}
   #app{background:none;padding:4px 0;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
   .card,.cardv,.fixrow,input,select,button{text-shadow:none}
