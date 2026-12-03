@@ -77,7 +77,17 @@
   .pcard .muted{color:#fff}
   .fixrow{display:flex;align-items:center;gap:10px;background:var(--fbanner) center/100% 100% no-repeat;min-height:64px;padding:8px 8% ;margin:6px 0;font-weight:600;color:var(--ink)}
   .fixrow input{width:auto;margin:0}
+  .logobox{position:relative;display:inline-block;line-height:0}
+  .logobox img{height:116px;width:auto;display:block}
+  .tag2{position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);white-space:nowrap;font-family:'Fredoka',sans-serif;font-weight:700;font-size:10.5px;line-height:1;letter-spacing:2px;color:#fff;background:#14213d;border:2px solid #fff;border-radius:10px;padding:3px 9px 4px;text-shadow:none;box-shadow:0 2px 3px rgba(0,0,0,.35)}
   .tagline{font-family:'Fredoka',sans-serif;font-weight:700;font-size:19px;letter-spacing:3px;color:#fff;background:rgba(20,33,61,.78);display:table;margin:-2px auto 0;padding:1px 16px 3px;border-radius:14px;text-shadow:none}
+  input[type=checkbox]{-webkit-appearance:none;appearance:none;width:26px!important;height:26px;flex:0 0 26px;margin:0;padding:0;border:3px solid #14213d;border-radius:8px;background:#fff;position:relative;cursor:pointer}
+  input[type=checkbox]:checked{background:#16a34a;border-color:#fff;box-shadow:0 0 0 2px #14213d}
+  input[type=checkbox]:checked::after{content:'';position:absolute;left:6px;top:1px;width:7px;height:13px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+  .chead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+  .editbtn{width:auto;margin:0;padding:6px 12px;font-size:13px;flex:0 0 auto}
+  input.sm::placeholder{font-size:13px}
+  .tiny{font-size:12px;margin:2px 4px}
   .onbg{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);margin:4px 2px}
   .foot{text-align:center;font-size:11px;color:#fff;opacity:.8;text-shadow:0 1px 0 rgba(0,0,0,.4);margin-top:14px}
   body:has(.home){padding-bottom:10px}
@@ -122,18 +132,29 @@ const avatar = (p, s = 48) => p && p.pic
 /* ---------- Start and sign-in ---------- */
 
 async function init() {
-  $('logo').innerHTML = `<img src="${ART('logo.webp')}" alt="11x21" style="height:100px"><div class="tagline">prediction game</div>`;
+  $('logo').innerHTML = `<div class="logobox"><img src="${ART('logo.webp')}" alt="11x21"><span class="tag2">prediction game</span></div>`;
   $('pic').onchange = e => setPic(e.target.files[0]);
   const jm = location.hash.match(/^#join=([\w-]+)/);
   if (jm) localStorage.setItem('pending_join', jm[1]);
   const s = JSON.parse(localStorage.getItem('11x21_me') || 'null');
+  if (s && s.name) { me = s; route(); verifyMe(s); return; }   // show the page at once, check in the background
   if (s) {
     const { data } = await SB.from('players').select('*')
       .eq('player_number', s.player_number).eq('pin', s.pin).maybeSingle();
-    if (data) { me = data; return route(); }
+    if (data) { setMe(data); return; }
   }
   authScreen();
 }
+
+async function verifyMe(s) {
+  try {
+    const { data, error } = await SB.from('players').select('*').eq('player_number', s.player_number).eq('pin', s.pin).maybeSingle();
+    if (error) return;
+    if (!data) return logout();
+    me = data; saveMe();
+  } catch (e) {}
+}
+function saveMe() { localStorage.setItem('11x21_me', JSON.stringify(me)); }
 
 function route() {
   if (location.hash === '#admin') return matchesScreen();
@@ -173,8 +194,7 @@ async function login() {
 }
 
 function setMe(p) {
-  me = p;
-  localStorage.setItem('11x21_me', JSON.stringify({ player_number: p.player_number, pin: p.pin }));
+  me = p; saveMe();
   route();
 }
 
@@ -195,21 +215,38 @@ async function loadAll(force) {
   return MAP;
 }
 
-async function myChallenges() {
-  const { data: inv } = await SB.from('invites')
-    .select('challenge_id,status,challenges(id,name,type,status)')
-    .eq('player_number', me.player_number);
-  const live = (inv || []).filter(i => i.challenges && i.challenges.status !== 'draft');
-  return {
-    pending: live.filter(i => i.status === 'pending'),
-    accepted: live.filter(i => i.status === 'accepted')
-  };
+// One bundle holds everything the screens need: my challenges, their matches, predictions and members.
+// Two round trips in total (the server is far away, so each trip is slow), then it is reused for 20 seconds.
+let BUN = null, bunAt = 0, bunP = null;
+const dropBundle = () => { bunAt = 0; };
+async function bundle() {
+  if (BUN && Date.now() - bunAt < 20000) return BUN;
+  if (bunP) return bunP;
+  bunP = (async () => {
+    const [, inv] = await Promise.all([
+      loadAll(),
+      SB.from('invites').select('challenge_id,status,challenges(id,name,type,status,created_by)').eq('player_number', me.player_number)
+    ]);
+    const live = (inv.data || []).filter(i => i.challenges && i.challenges.status !== 'draft');
+    const accepted = live.filter(i => i.status === 'accepted');
+    const acc = accepted.map(i => i.challenge_id);
+    let cm = [], preds = [], mem = [];
+    if (acc.length) {
+      const [a, b, c] = await Promise.all([
+        SB.from('challenge_matches').select('challenge_id,match_id').in('challenge_id', acc),
+        SB.from('predictions').select('*').in('challenge_id', acc),
+        SB.from('invites').select('challenge_id,player_number,players(name,pic)').in('challenge_id', acc).eq('status', 'accepted')
+      ]);
+      cm = a.data || []; preds = b.data || []; mem = c.data || [];
+    }
+    BUN = { pending: live.filter(i => i.status === 'pending'), accepted, cm, preds, mem };
+    bunAt = Date.now();
+    return BUN;
+  })().finally(() => { bunP = null; });
+  return bunP;
 }
-
-async function matchIdsOf(cid) {
-  const { data } = await SB.from('challenge_matches').select('match_id').eq('challenge_id', cid);
-  return (data || []).map(x => x.match_id);
-}
+async function myChallenges() { const B = await bundle(); return { pending: B.pending, accepted: B.accepted }; }
+const matchIdsOf = cid => (BUN ? BUN.cm : []).filter(x => x.challenge_id === cid).map(x => x.match_id);
 
 function seenKey() { return 'seen_' + me.player_number; }
 // Testing switch: matches that kicked off today (Saudi time) can still be predicted until midnight, then it switches itself off.
@@ -223,23 +260,17 @@ function winnerOf(h, a) { return h == null || a == null ? null : h > a ? 'home' 
 function seenSet() { return new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]')); }
 
 async function badge() {
-  const [, { pending, accepted }, { data: mine }] = await Promise.all([
-    loadAll(),
-    myChallenges(),
-    SB.from('predictions').select('challenge_id,match_id,ft_home,ft_away').eq('player_number', me.player_number)
-  ]);
+  const B = await bundle();
   const seen = seenSet();
-  let results = 0, todo = pending.length;
-  const done = new Set((mine || []).filter(p => p.ft_home != null && p.ft_away != null).map(p => p.challenge_id + '_' + p.match_id));
-  const cids = accepted.map(a => a.challenge_id);
-  const { data: cm } = cids.length ? await SB.from('challenge_matches').select('challenge_id,match_id').in('challenge_id', cids) : { data: [] };
-  for (const x of cm || []) {
+  let results = 0, todo = B.pending.length;
+  const done = new Set(B.preds.filter(p => p.player_number === me.player_number && p.ft_home != null && p.ft_away != null).map(p => p.challenge_id + '_' + p.match_id));
+  for (const x of B.cm) {
     const m = MAP[x.match_id];
     if (!m) continue;
     if (m.ft_home != null && !seen.has(x.match_id)) results++;
     if (canPredict(m) && !done.has(x.challenge_id + '_' + x.match_id)) todo++;
   }
-  return { invites: pending.length, results, todo };
+  return { invites: B.pending.length, results, todo };
 }
 
 /* ---------- Main ---------- */
@@ -288,7 +319,7 @@ function setPic(file) {
     const data = c.toDataURL('image/jpeg', 0.7);
     const { error } = await SB.from('players').update({ pic: data }).eq('player_number', me.player_number);
     if (error) return alert('Error: ' + error.message);
-    me.pic = data;
+    me.pic = data; saveMe();
     main();
   };
   img.src = URL.createObjectURL(file);
@@ -298,7 +329,7 @@ function setPic(file) {
 
 let draft = null;   // { cid, type, name, matchIds:[], sel:Set, token }
 
-function newDraft() { return { cid: null, type: 11, name: '', matchIds: [], sel: new Set(), seats: 0, link: null }; }
+function newDraft() { return { cid: null, type: 11, name: '', matchIds: [], sel: new Set(), extra: {}, seats: 0, link: null, edit: false }; }
 
 function stepBar(step) {
   const t = (n, label, fn) => `<button class="${step === n ? 'sel' : 'ghost'} small" style="flex:1;margin:0" onclick="${fn}">${n}. ${label}</button>`;
@@ -306,13 +337,13 @@ function stepBar(step) {
 }
 
 async function challengeScreen() {
-  if (!draft) draft = newDraft();
+  if (!draft || draft.edit) draft = newDraft();
   await loadAll();
   const ms = Object.values(MAP).filter(canPredict).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   app.innerHTML = stepBar(1) + `
     <select id="ctype">
-      <option value="11" ${draft.type === 11 ? 'selected' : ''}>11 (light: FT scores + winner)</option>
-      <option value="21" ${draft.type === 21 ? 'selected' : ''}>21 (expert: all 6)</option>
+      <option value="11" ${draft.type === 11 ? 'selected' : ''}>11 (light: 3 inputs)</option>
+      <option value="21" ${draft.type === 21 ? 'selected' : ''}>21 (expert: 6 inputs)</option>
     </select>
     <input id="cname" placeholder="Challenge name" value="${esc(draft.name)}">
     <div class="sec">Pick the matches</div>
@@ -366,68 +397,64 @@ const personRow = (p, right) => `<div class="fixrow" style="min-height:0;padding
 
 async function inviteScreen() {
   app.innerHTML = 'Loading…';
-  const [{ data: fr }, { data: mine }, { data: links }, { data: joined }] = await Promise.all([
+  const [B, { data: fr }, { data: links }, { data: joined }] = await Promise.all([
+    bundle(),
     SB.from('friends').select('friend,players!friends_friend_fkey(player_number,name,pic)').eq('owner', me.player_number),
-    SB.from('invites').select('challenge_id').eq('player_number', me.player_number).eq('status', 'accepted'),
     SB.from('invite_links').select('*').eq('challenge_id', draft.cid).order('created_at'),
     SB.from('invites').select('player_number,via_token,status,players(player_number,name,pic)').eq('challenge_id', draft.cid)
   ]);
-  const friends = (fr || []).map(x => x.players).filter(Boolean);
-  const friendNums = new Set(friends.map(f => f.player_number));
+  const inCh = new Set((joined || []).map(j => j.player_number)); inCh.add(me.player_number);
+  const favAll = new Set((fr || []).map(x => x.friend));
+  const friends = (fr || []).map(x => x.players).filter(p => p && !inCh.has(p.player_number));
 
-  // Recent players: people from my other challenges who are not friends yet.
-  const cids = (mine || []).map(x => x.challenge_id).filter(c => c !== draft.cid);
-  let recents = [];
-  if (cids.length) {
-    const { data: rp } = await SB.from('invites').select('player_number,players(player_number,name,pic)').in('challenge_id', cids).eq('status', 'accepted');
-    const seen = new Set();
-    for (const x of rp || []) {
-      const p = x.players;
-      if (p && p.player_number !== me.player_number && !friendNums.has(p.player_number) && !seen.has(p.player_number)) { seen.add(p.player_number); recents.push(p); }
-    }
+  // Recent challengers: people from my other challenges who are not favorites yet (no extra server trip).
+  const seen = new Set(), recents = [];
+  for (const x of B.mem) {
+    const n = x.player_number, p = x.players;
+    if (x.challenge_id === draft.cid || !p || inCh.has(n) || favAll.has(n) || seen.has(n)) continue;
+    seen.add(n); recents.push({ player_number: n, name: p.name, pic: p.pic });
   }
-  const link = (links || [])[0];
-  draft.link = link || null;
-  const viaLink = link ? (joined || []).filter(j => j.via_token === link.token && j.players) : [];
+  draft.link = (links || [])[0] || null;
+  draft._in = inCh;
+  draft._vis = new Set([...friends, ...recents].map(p => p.player_number));
+  const extras = Object.values(draft.extra).filter(p => !favAll.has(p.player_number) && !seen.has(p.player_number));
+  const members = (joined || []).filter(j => j.player_number !== me.player_number && j.players);
 
-  const pick = p => `<input type="checkbox" style="width:auto" ${draft.sel.has(p.player_number) ? 'checked' : ''} onchange="toggleSel(${p.player_number},this.checked)">`;
-  app.innerHTML = stepBar(2) + `
+  const pick = p => `<input type="checkbox" ${draft.sel.has(p.player_number) ? 'checked' : ''} onchange="toggleSel(${p.player_number},this.checked)">`;
+  const star = (p, on) => `<button class="ghost small" onclick="${on ? 'unfriend' : 'befriend'}(${p.player_number})">${on ? '★' : '☆'}</button>`;
+  app.innerHTML = (draft.edit ? `<div class="sec" style="margin-top:0">Edit challengers — ${esc(draft.name)}</div>` : stepBar(2)) +
+    (draft.edit ? `<div class="sec">In this challenge</div>` + (members.length
+      ? members.map(j => personRow(j.players, `${j.status === 'pending' ? '<span class="muted">invited</span>' : ''}<button class="ghost small" onclick="removeJoined(${j.player_number})">Remove</button>`)).join('')
+      : '<div class="onbg">Nobody else yet.</div>') : '') + `
     <div class="sec">Favorite challengers</div>
-    ${friends.length ? friends.map(p => personRow(p, `<button class="ghost small" title="Remove from friends" onclick="unfriend(${p.player_number})">★</button>${pick(p)}`)).join('')
-      : '<div class="onbg">No favorites yet. Add by player number, or star a recent challenger.</div>'}
-    <div class="row" style="margin-top:6px"><input id="addnum" placeholder="Add by player number" inputmode="numeric"><button class="small" style="width:50%" onclick="addFriend()">Add favorite</button></div>
+    ${friends.length ? friends.map(p => personRow(p, star(p, true) + pick(p))).join('')
+      : '<div class="onbg">No favorites yet. Tap ☆ on a recent challenger.</div>'}
     <div class="sec">Recent challengers</div>
-    ${recents.length ? recents.map(p => personRow(p, `<button class="ghost small" title="Add to favorites" onclick="befriend(${p.player_number})">☆</button>${pick(p)}`)).join('')
-      : '<div class="onbg">People you play challenges with will show up here. Tap ☆ to make one a favorite.</div>'}
+    ${recents.length ? recents.map(p => personRow(p, star(p, false) + pick(p))).join('')
+      : '<div class="onbg">People you play challenges with will show up here.</div>'}
+    <div class="sec">Invite challengers via #</div>
+    <div class="row"><input id="addnum" placeholder="Player number" inputmode="numeric"><button class="small" style="width:40%" onclick="addByNumber()">Add</button></div>
+    ${extras.map(p => personRow(p, star(p, false) + pick(p))).join('')}
     <div class="sec">Invite challengers via a link</div>
-    ${link ? `
-      <div class="card">A link for <b>${link.seats}</b> seat${link.seats > 1 ? 's' : ''} already exists — <b>${viaLink.length}</b> taken.
-        ${viaLink.map(j => personRow(j.players, `<button class="ghost small" onclick="removeJoined(${j.players.player_number})">Remove</button>`)).join('')}</div>`
-      : `<div class="row"><input id="seats" placeholder="Seats for people not in your lists" inputmode="numeric" value="${draft.seats || ''}" oninput="draft.seats=Math.max(0,Math.min(50,Number(this.value)||0));updSend()"></div>
-         <div class="onbg" style="font-size:13px">Leave empty for no link. Whoever opens it first takes a seat. Nobody copies a code. It closes when the seats are gone or the first match kicks off.</div>`}
-    <div class="onbg" style="margin:10px 0 0">Sending fixes the matches and the players.</div>
-    <button id="sendbtn" onclick="sendAll()">Send</button>`;
-  updSend();
-}
-
-function updSend() {
-  const b = $('sendbtn'); if (!b) return;
-  const newLink = !draft.link && (draft.seats || 0) > 0;
-  b.textContent = newLink ? 'Send and generate link 🔒' : 'Send invites 🔒';
+    <input id="seats" class="sm" placeholder="number of invites via link" inputmode="numeric" value="${draft.seats || ''}" oninput="draft.seats=Math.max(0,Math.min(50,Number(this.value)||0))">
+    <div class="onbg tiny">${draft.edit ? 'Seats are added to your existing link.' : 'Invite link appears after clicking Send.'}</div>
+    <button id="sendbtn" onclick="sendAll()" style="margin-top:10px">${draft.edit ? 'Save changes' : 'Send'}</button>
+    ${draft.edit ? '<button class="ghost" onclick="predictScreen()">Cancel</button>' : ''}`;
 }
 
 function toggleSel(n, on) { on ? draft.sel.add(n) : draft.sel.delete(n); }
 
-async function addFriend() {
+async function addByNumber() {
   const n = Number($('addnum').value);
   if (!n || n === me.player_number) return alert('Enter another player\'s number.');
-  const { data } = await SB.from('players').select('player_number').eq('player_number', n).maybeSingle();
+  if (draft._in.has(n)) return alert('That player is already in this challenge.');
+  if (draft.extra[n] || draft._vis.has(n)) { draft.sel.add(n); return inviteScreen(); }
+  const { data } = await SB.from('players').select('player_number,name,pic').eq('player_number', n).maybeSingle();
   if (!data) return alert('No player with that number.');
-  await SB.from('friends').upsert({ owner: me.player_number, friend: n });
-  draft.sel.add(n); inviteScreen();
+  draft.extra[n] = data; draft.sel.add(n); inviteScreen();
 }
 async function befriend(n) { await SB.from('friends').upsert({ owner: me.player_number, friend: n }); inviteScreen(); }
-async function unfriend(n) { await SB.from('friends').delete().eq('owner', me.player_number).eq('friend', n); draft.sel.delete(n); inviteScreen(); }
+async function unfriend(n) { await SB.from('friends').delete().eq('owner', me.player_number).eq('friend', n); inviteScreen(); }
 
 function linkUrl(token) { return location.origin + location.pathname + '#join=' + token; }
 
@@ -439,44 +466,63 @@ async function shareLink(token, name) {
 }
 
 async function removeJoined(n) {
+  await SB.from('predictions').delete().eq('challenge_id', draft.cid).eq('player_number', n);
   await SB.from('invites').delete().eq('challenge_id', draft.cid).eq('player_number', n);
+  dropBundle();
   inviteScreen();
 }
 
-// One action: invites go out, the link is created, the challenge is locked.
+async function editChallengers(cid) {
+  const B = await bundle();
+  const a = B.accepted.find(x => x.challenge_id === cid);
+  if (!a || !canEdit(cid, a.challenges, B)) { alert('Changes are closed: the first match has started.'); return predictScreen(); }
+  draft = { ...newDraft(), cid, name: a.challenges.name, type: a.challenges.type, edit: true };
+  inviteScreen();
+}
+
+// One action: invites go out, the link is created, the challenge is sent.
 async function sendAll() {
-  const seats = draft.link ? 0 : (draft.seats || 0);
+  const seats = draft.seats || 0;
   const nums = [...draft.sel];
-  if (!nums.length && !seats && !draft.link) return alert('Tick at least one player, or ask for link seats.');
+  if (!draft.edit && !nums.length && !seats) return alert('Tick at least one challenger, or ask for link seats.');
+  if (draft.edit) {
+    const B = await bundle();
+    const a = B.accepted.find(x => x.challenge_id === draft.cid);
+    if (!a || !canEdit(draft.cid, a.challenges, B)) { alert('Changes are closed: the first match has started.'); return predictScreen(); }
+  }
   const btn = $('sendbtn'); if (btn) btn.disabled = true;
+  const fail = e => { if (btn) btn.disabled = false; alert('Error: ' + e.message); };
   if (nums.length) {
     const rows = nums.map(p => ({ challenge_id: draft.cid, player_number: p, status: 'pending' }));
     const { error } = await SB.from('invites').upsert(rows, { onConflict: 'challenge_id,player_number', ignoreDuplicates: true });
-    if (error) { if (btn) btn.disabled = false; return alert('Error: ' + error.message); }
+    if (error) return fail(error);
   }
-  let token = draft.link ? draft.link.token : null, total = draft.link ? draft.link.seats : 0;
-  if (seats > 0) {
+  let token = draft.link ? draft.link.token : null;
+  if (seats > 0 && draft.link) {
+    const { error } = await SB.from('invite_links').update({ seats: draft.link.seats + seats }).eq('token', token);
+    if (error) return fail(error);
+  } else if (seats > 0) {
     token = Array.from(crypto.getRandomValues(new Uint8Array(9))).map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
     const { error } = await SB.from('invite_links').insert({ token, challenge_id: draft.cid, seats, created_by: me.player_number });
-    if (error) { if (btn) btn.disabled = false; return alert('Error: ' + error.message); }
-    total = seats;
+    if (error) return fail(error);
   }
-  const { error } = await SB.from('challenges').update({ status: 'open' }).eq('id', draft.cid);
-  if (error) { if (btn) btn.disabled = false; return alert('Error: ' + error.message); }
-  const done = { name: draft.name, type: draft.type, n: draft.matchIds.length, people: nums.length, token, seats: total };
-  draft = null;
+  if (!draft.edit) {
+    const { error } = await SB.from('challenges').update({ status: 'open' }).eq('id', draft.cid);
+    if (error) return fail(error);
+  }
+  const done = { name: draft.name, type: draft.type, n: draft.matchIds.length, token, edit: !!draft.edit };
+  draft = null; dropBundle();
   sentScreen(done);
 }
 
 function sentScreen(d) {
   app.innerHTML = `
-    <div class="card" style="text-align:center">${img('sticker_locked.webp', 96)}
-      <h2 style="margin:6px 0">Sent and locked</h2>
-      <div><b>${esc(d.name)}</b> — ${d.type} · ${d.n} match${d.n === 1 ? '' : 'es'}</div>
-      <div class="muted" style="margin-top:6px">${d.people} invitation${d.people === 1 ? '' : 's'} sent${d.token ? ` · link for ${d.seats} seat${d.seats === 1 ? '' : 's'} ready` : ''}.</div>
+    <div class="card" style="text-align:center">${img('sticker_invite.webp', 96)}
+      <h2 style="margin:6px 0">${d.edit ? 'Saved' : 'Sent'}</h2>
+      <div><b>${esc(d.name)}</b> — ${d.type}${d.n ? ` · ${d.n} match${d.n === 1 ? '' : 'es'}` : ''}</div>
     </div>
     ${d.token ? `<button onclick="shareLink('${d.token}','${esc(d.name).replace(/'/g, '')}')">Send link</button>` : ''}
-    <button class="ghost" onclick="main()">Done</button>`;
+    <button class="ghost" onclick="${d.edit ? 'predictScreen()' : 'main()'}">Done</button>`;
 }
 
 /* ---------- Join by link ---------- */
@@ -499,9 +545,10 @@ async function handleJoin(token) {
 /* ---------- Predict ---------- */
 
 async function predictScreen() {
+  if (draft && draft.edit) draft = null;
   app.innerHTML = 'Loading…';
-  await loadAll();
-  const { pending, accepted } = await myChallenges();
+  const B = await bundle();
+  const { pending, accepted } = B;
   let h = `<div class="sec">Invitations</div>`;
   h += pending.length
     ? pending.map(i => `<div class="card"><b>${esc(i.challenges.name)}</b> (${i.challenges.type})
@@ -513,7 +560,7 @@ async function predictScreen() {
   h += `<div class="sec">Your challenges</div>`;
   let any = false;
   for (const a of accepted) {
-    const card = await predictCard(a.challenge_id, a.challenges);
+    const card = predictCard(a.challenge_id, a.challenges, B);
     if (card) { any = true; h += card; }
   }
   if (!any) h += `<div class="card muted" style="text-align:center">${img('empty_challenges.webp',120)}<br>No open challenges. Accept an invitation or create one.</div>`;
@@ -522,22 +569,23 @@ async function predictScreen() {
 
 async function respond(cid, status) {
   await SB.from('invites').update({ status }).eq('challenge_id', cid).eq('player_number', me.player_number);
+  dropBundle();
   predictScreen();
 }
 
-async function predictCard(cid, ch) {
-  const ids = await matchIdsOf(cid);
-  const ms = ids.map(id => MAP[id]).filter(Boolean).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+// The organiser can change the players until the first match of the challenge kicks off.
+function canEdit(cid, ch, B) {
+  if (ch.created_by !== me.player_number) return false;
+  return B.cm.filter(x => x.challenge_id === cid).every(x => MAP[x.match_id] && Date.parse(MAP[x.match_id].kickoff) > Date.now());
+}
+
+function predictCard(cid, ch, B) {
+  const ms = B.cm.filter(x => x.challenge_id === cid).map(x => MAP[x.match_id]).filter(Boolean).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   const open = ms.filter(canPredict);
   if (!open.length) return '';
+  const mine = Object.fromEntries(B.preds.filter(p => p.challenge_id === cid && p.player_number === me.player_number).map(p => [p.match_id, p]));
 
-  const { data: preds } = await SB.from('predictions').select('*').eq('challenge_id', cid);
-  const mine = Object.fromEntries((preds || []).filter(p => p.player_number === me.player_number).map(p => [p.match_id, p]));
-  const { data: mem } = await SB.from('invites').select('player_number,players(name)')
-    .eq('challenge_id', cid).eq('status', 'accepted');
-  const names = Object.fromEntries((mem || []).map(x => [x.player_number, x.players?.name || '?']));
-
-  let h = `<div class="cardv"><div class="in"><b>${esc(ch.name)}</b> — ${ch.type}`;
+  let h = `<div class="cardv"><div class="in"><div class="chead"><span><b>${esc(ch.name)}</b> — ${ch.type}</span>${canEdit(cid, ch, B) ? `<button class="ghost small editbtn" onclick="editChallengers(${cid})">Edit challengers</button>` : ''}</div>`;
   for (const m of open) {
     const p = mine[m.id] || {};
     const k = `${cid}_${m.id}`;
@@ -629,6 +677,7 @@ async function savePredictions(cid, type) {
   if (!rows.length) return alert('Nothing to save yet.');
   const { error } = await SB.from('predictions').upsert(rows, { onConflict: 'challenge_id,player_number,match_id' });
   if (error) return alert('Error: ' + error.message);
+  dropBundle();
   alert('Saved.');
 }
 
@@ -652,18 +701,16 @@ function pts(p, m, type) {
 
 async function scoresScreen() {
   app.innerHTML = 'Loading…';
-  await loadAll();
-  const { accepted } = await myChallenges();
+  const B = await bundle();
+  const { accepted } = B;
 
   // Opening Scores clears the red dot for results shown here.
   const seen = seenSet();
-  for (const a of accepted) {
-    for (const id of await matchIdsOf(a.challenge_id)) if (MAP[id] && MAP[id].ft_home != null) seen.add(id);
-  }
+  for (const x of B.cm) if (MAP[x.match_id] && MAP[x.match_id].ft_home != null) seen.add(x.match_id);
   localStorage.setItem(seenKey(), JSON.stringify([...seen]));
 
   let cards = '';
-  for (const a of accepted) cards += await scoreCard(a.challenge_id, a.challenges);
+  for (const a of accepted) cards += scoreCard(a.challenge_id, a.challenges, B);
   app.innerHTML =
     `<div class="row">
        <button class="${scoreView === 'active' ? 'sel' : 'ghost'}" onclick="setView('active')">Active</button>
@@ -674,19 +721,16 @@ async function scoresScreen() {
 
 function setView(v) { scoreView = v; scoresScreen(); }
 
-async function scoreCard(cid, ch) {
-  const ids = await matchIdsOf(cid);
-  const ms = ids.map(id => MAP[id]).filter(Boolean).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+function scoreCard(cid, ch, B) {
+  const ms = B.cm.filter(x => x.challenge_id === cid).map(x => MAP[x.match_id]).filter(Boolean).sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   if (!ms.length) return '';
   const played = ms.filter(m => m.ft_home != null);
   const ended = ms.length > 0 && played.length === ms.length;
   if (scoreView === 'ended' && !ended) return '';
   if (scoreView === 'active' && ended) return '';
 
-  const { data: preds } = await SB.from('predictions').select('*').eq('challenge_id', cid);
-  const { data: mem } = await SB.from('invites').select('player_number,players(name)')
-    .eq('challenge_id', cid).eq('status', 'accepted');
-  const members = (mem || []).map(x => ({ n: x.player_number, name: x.players?.name || '?' }));
+  const preds = B.preds.filter(p => p.challenge_id === cid);
+  const members = B.mem.filter(x => x.challenge_id === cid).map(x => ({ n: x.player_number, name: x.players?.name || '?' }));
 
   const rows = members.map(mb => {
     let total = 0;
