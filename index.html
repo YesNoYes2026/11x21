@@ -143,10 +143,18 @@ const avatar = (p, s = 48) => p && p.pic
 /* ---------- Start and sign-in ---------- */
 
 const pEmail = n => `p${n}@players.11x21.com`;
-const pPass = pin => `x21-${pin}`;
+let loginMsg = '';
 async function signInPlayer(n, pin) {
-  const { error } = await SB.auth.signInWithPassword({ email: pEmail(n), password: pPass(pin) });
-  return !error;
+  loginMsg = '';
+  const { data, error } = await SB.functions.invoke('login', { body: { n, pin } });
+  if (error || !data || !data.token_hash) {
+    let m = data && data.error;
+    if (!m && error && error.context && error.context.json) { try { m = (await error.context.json()).error; } catch (e) {} }
+    loginMsg = m || '';
+    return false;
+  }
+  const { error: e2 } = await SB.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' });
+  return !e2;
 }
 async function loadMe() {
   const { data: { session } } = await SB.auth.getSession();
@@ -223,7 +231,7 @@ async function signup() {
 async function login() {
   const n = Number($('lnum').value), pin = $('lpin').value.trim();
   if (!Number.isInteger(n) || n < 1 || !/^\d{4}$/.test(pin)) return alert('Wrong player number or PIN.');
-  if (!(await signInPlayer(n, pin))) return alert('Wrong player number or PIN.');
+  if (!(await signInPlayer(n, pin))) return alert(loginMsg || 'Wrong player number or PIN.');
   const p = await loadMe();
   if (!p) return alert('Wrong player number or PIN.');
   setMe(p);
