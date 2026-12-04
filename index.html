@@ -506,8 +506,7 @@ async function shareLink(token, name) {
 }
 
 async function removeJoined(n) {
-  await SB.from('predictions').delete().eq('challenge_id', draft.cid).eq('player_number', n);
-  await SB.from('invites').delete().eq('challenge_id', draft.cid).eq('player_number', n);
+  await SB.rpc('remove_participant', { p_cid: draft.cid, p_player: n });
   dropBundle();
   inviteScreen();
 }
