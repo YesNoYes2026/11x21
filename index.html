@@ -142,24 +142,40 @@ const avatar = (p, s = 48) => p && p.pic
 
 /* ---------- Start and sign-in ---------- */
 
+const pEmail = n => `p${n}@players.11x21.com`;
+const pPass = pin => `x21-${pin}`;
+async function signInPlayer(n, pin) {
+  const { error } = await SB.auth.signInWithPassword({ email: pEmail(n), password: pPass(pin) });
+  return !error;
+}
+async function loadMe() {
+  const { data: { session } } = await SB.auth.getSession();
+  if (!session) return null;
+  const { data } = await SB.from('players').select('player_number,name,pic').eq('auth_id', session.user.id).maybeSingle();
+  return data || null;
+}
+
 async function init() {
   $('logo').innerHTML = `<div class="logobox"><img src="${ART('logo.webp')}" alt="11x21"><span class="tag2">prediction game</span></div>`;
   $('pic').onchange = e => setPic(e.target.files[0]);
   const jm = location.hash.match(/^#join=([\w-]+)/);
   if (jm) localStorage.setItem('pending_join', jm[1]);
   const s = JSON.parse(localStorage.getItem('11x21_me') || 'null');
-  if (s && s.name) { me = s; route(); verifyMe(s); return; }   // show the page at once, check in the background
-  if (s) {
-    const { data } = await SB.from('players').select('*')
-      .eq('player_number', s.player_number).eq('pin', s.pin).maybeSingle();
-    if (data) { setMe(data); return; }
+  const { data: { session } } = await SB.auth.getSession();
+  if (session && s && s.name) { delete s.pin; me = s; saveMe(); route(); verifyMe(); return; }   // show the page at once, check in the background
+  if (session) { const p = await loadMe(); if (p) { setMe(p); return; } }
+  if (s && s.player_number && s.pin) {   // one-time silent move from the old PIN storage
+    if (await signInPlayer(s.player_number, s.pin)) { const p = await loadMe(); if (p) { setMe(p); return; } }
   }
+  localStorage.removeItem('11x21_me');
   authScreen();
 }
 
-async function verifyMe(s) {
+async function verifyMe() {
   try {
-    const { data, error } = await SB.from('players').select('*').eq('player_number', s.player_number).eq('pin', s.pin).maybeSingle();
+    const { data: { session } } = await SB.auth.getSession();
+    if (!session) return logout();
+    const { data, error } = await SB.from('players').select('player_number,name,pic').eq('auth_id', session.user.id).maybeSingle();
     if (error) return;
     if (!data) return logout();
     me = data; saveMe();
@@ -191,17 +207,26 @@ function authScreen() {
 async function signup() {
   const name = $('sname').value.trim(), pin = $('spin').value.trim();
   if (!name || !/^\d{4}$/.test(pin)) return alert('Enter a name and a 4-digit PIN.');
-  const { data, error } = await SB.from('players').insert({ name, pin }).select().single();
-  if (error) return alert('Error: ' + error.message);
-  setMe(data);
+  const { data, error } = await SB.functions.invoke('register', { body: { name, pin } });
+  if (error || !data || !data.player_number) {
+    let m = data && data.error;
+    if (!m && error && error.context && error.context.json) { try { m = (await error.context.json()).error; } catch (e) {} }
+    return alert(m || 'Could not sign up. Try again.');
+  }
+  if (!(await signInPlayer(data.player_number, pin))) return alert('Your player number is ' + data.player_number + '. Please log in with it and your PIN.');
+  const p = await loadMe();
+  if (!p) return alert('Your player number is ' + data.player_number + '. Please log in with it and your PIN.');
+  setMe(p);
   alert('Your player number is ' + data.player_number);
 }
 
 async function login() {
   const n = Number($('lnum').value), pin = $('lpin').value.trim();
-  const { data } = await SB.from('players').select('*').eq('player_number', n).eq('pin', pin).maybeSingle();
-  if (!data) return alert('Wrong player number or PIN.');
-  setMe(data);
+  if (!Number.isInteger(n) || n < 1 || !/^\d{4}$/.test(pin)) return alert('Wrong player number or PIN.');
+  if (!(await signInPlayer(n, pin))) return alert('Wrong player number or PIN.');
+  const p = await loadMe();
+  if (!p) return alert('Wrong player number or PIN.');
+  setMe(p);
 }
 
 function setMe(p) {
@@ -209,7 +234,8 @@ function setMe(p) {
   route();
 }
 
-function logout() {
+async function logout() {
+  try { await SB.auth.signOut(); } catch (e) {}
   localStorage.removeItem('11x21_me');
   me = null;
   authScreen();
@@ -243,16 +269,17 @@ async function bundle() {
     const live = (inv.data || []).filter(i => i.challenges && i.challenges.status !== 'draft');
     const accepted = live.filter(i => i.status === 'accepted');
     const acc = accepted.map(i => i.challenge_id);
-    let cm = [], preds = [], mem = [];
+    let cm = [], preds = [], mem = [], picked = [];
     if (acc.length) {
-      const [a, b, c] = await Promise.all([
+      const [a, b, c, d] = await Promise.all([
         SB.from('challenge_matches').select('challenge_id,match_id').in('challenge_id', acc),
         SB.from('predictions').select('*').in('challenge_id', acc),
-        SB.from('invites').select('challenge_id,player_number,players(name,pic)').in('challenge_id', acc).eq('status', 'accepted')
+        SB.from('invites').select('challenge_id,player_number,players(name,pic)').in('challenge_id', acc).eq('status', 'accepted'),
+        SB.rpc('picked_status')
       ]);
-      cm = a.data || []; preds = b.data || []; mem = c.data || [];
+      cm = a.data || []; preds = b.data || []; mem = c.data || []; picked = d.data || [];
     }
-    BUN = { pending: live.filter(i => i.status === 'pending'), accepted, cm, preds, mem };
+    BUN = { pending: live.filter(i => i.status === 'pending'), accepted, cm, preds, mem, picked };
     bunAt = Date.now();
     return BUN;
   })().finally(() => { bunP = null; });
@@ -543,7 +570,7 @@ function sentScreen(d) {
 async function handleJoin(token) {
   history.replaceState(null, '', location.pathname);
   localStorage.removeItem('pending_join');
-  const { data, error } = await SB.rpc('claim_invite', { p_token: token, p_player: me.player_number });
+  const { data, error } = await SB.rpc('claim_invite', { p_token: token });
   const r = data || { status: 'bad' };
   const msg = error ? 'Something went wrong. Try the link again.'
     : r.status === 'ok' ? `You're in! <b>${esc(r.name)}</b> is waiting for you` + (r.draft ? '. It will appear in Predict once the organiser locks it.' : ' in Predict. Accept the invitation there.')
@@ -768,7 +795,11 @@ function scoreCard(cid, ch, B) {
       <span class="muted">${isPlayed ? `FT ${m.ft_home}-${m.ft_away}` : kick(m.kickoff)}</span>`;
     for (const mb of members) {
       const p = (preds || []).find(x => x.player_number === mb.n && x.match_id === m.id);
-      if (!p) { h += `<div class="pick">${esc(mb.name)}: no prediction</div>`; continue; }
+      if (!p) {
+        if ((B.picked || []).some(x => x.challenge_id === cid && x.player_number === mb.n && x.match_id === m.id)) h += `<div class="pick">${esc(mb.name)}: ${img('sticker_locked.webp', 20)} picked ✓ <span class="muted">(hidden until the match starts)</span></div>`;
+        else h += `<div class="pick">${esc(mb.name)}: no prediction</div>`;
+        continue;
+      }
       if (mb.n !== me.player_number && canPredict(m)) { h += `<div class="pick">${esc(mb.name)}: ${img('sticker_locked.webp', 20)} picked ✓ <span class="muted">(hidden until the match starts)</span></div>`; continue; }
       const v = isPlayed ? pts(p, m, ch.type) : null;
       h += `<div class="pick">${esc(mb.name)}: ${esc(describe(p, m))}${v != null ? ` → <b>${v} pts</b>` : ''}${isPlayed && p.ft_home === m.ft_home && p.ft_away === m.ft_away ? ' ' + img('sticker_exact.webp', 22) : ''}</div>`;
