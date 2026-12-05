@@ -144,9 +144,9 @@ const avatar = (p, s = 48) => p && p.pic
 
 const pEmail = n => `p${n}@players.11x21.com`;
 let loginMsg = '';
-async function signInPlayer(n, pin) {
+async function signInPlayer(id, pin) {
   loginMsg = '';
-  const { data, error } = await SB.functions.invoke('login', { body: { n, pin } });
+  const { data, error } = await SB.functions.invoke('login', { body: { id: String(id), pin } });
   if (error || !data || !data.token_hash) {
     let m = data && data.error;
     if (!m && error && error.context && error.context.json) { try { m = (await error.context.json()).error; } catch (e) {} }
@@ -203,38 +203,63 @@ function authScreen() {
   const joining = localStorage.getItem('pending_join');
   app.innerHTML = (joining ? '<div class="card">You were invited to a challenge. Sign up (or log in) and you will be taken straight to it.</div>' : '') + `
     <div class="card"><b>Sign up</b>
-      <input id="sname" placeholder="Your name">
+      <input id="sname" placeholder="Your name (it must be unique)">
       <input id="spin" placeholder="PIN (4 digits)" inputmode="numeric">
-      <button onclick="signup()">Create player</button></div>
+      <button id="sbtn" onclick="signup()">Create player</button></div>
     <div class="card"><b>Log in</b>
-      <input id="lnum" placeholder="Player number" inputmode="numeric">
+      <input id="lnum" placeholder="Player number or name">
       <input id="lpin" placeholder="PIN" inputmode="numeric">
-      <button onclick="login()">Log in</button></div>`;
+      <button id="lbtn" onclick="login()">Log in</button></div>`;
+}
+
+let busy = false;
+function setBusy(btnId, on, label) {
+  busy = on;
+  const b = $(btnId);
+  if (b) { b.disabled = on; if (label) b.textContent = label; }
 }
 
 async function signup() {
-  const name = $('sname').value.trim(), pin = $('spin').value.trim();
+  if (busy) return;
+  const name = $('sname').value.trim().replace(/\s+/g, ' '), pin = $('spin').value.trim();
   if (!name || !/^\d{4}$/.test(pin)) return alert('Enter a name and a 4-digit PIN.');
-  const { data, error } = await SB.functions.invoke('register', { body: { name, pin } });
-  if (error || !data || !data.player_number) {
-    let m = data && data.error;
-    if (!m && error && error.context && error.context.json) { try { m = (await error.context.json()).error; } catch (e) {} }
-    return alert(m || 'Could not sign up. Try again.');
+  setBusy('sbtn', true, 'Creating your account…');
+  try {
+    const { data, error } = await SB.functions.invoke('register', { body: { name, pin } });
+    if (error || !data || !data.player_number) {
+      let m = data && data.error;
+      if (!m && error && error.context && error.context.json) { try { m = (await error.context.json()).error; } catch (e) {} }
+      return alert(m || 'Could not sign up. Try again.');
+    }
+    const num = data.player_number;
+    if (!(await signInPlayer(num, pin))) return alert('Your player number is ' + num + '. Please log in with it and your PIN.');
+    const p = await loadMe();
+    if (!p) return alert('Your player number is ' + num + '. Please log in with it and your PIN.');
+    me = p; saveMe();
+    app.innerHTML = `<div class="card" style="text-align:center"><b>Welcome, ${esc(p.name)}!</b>
+      <div class="muted" style="margin-top:8px">Your player number</div>
+      <div style="font-size:56px;font-weight:700;line-height:1.1">${p.player_number}</div>
+      <p>Write it down. You can log in with this number <b>or your name</b>, plus your PIN.</p>
+      <button onclick="route()">Continue</button></div>`;
+  } finally {
+    if ($('sbtn')) setBusy('sbtn', false, 'Create player'); else busy = false;
   }
-  if (!(await signInPlayer(data.player_number, pin))) return alert('Your player number is ' + data.player_number + '. Please log in with it and your PIN.');
-  const p = await loadMe();
-  if (!p) return alert('Your player number is ' + data.player_number + '. Please log in with it and your PIN.');
-  setMe(p);
-  alert('Your player number is ' + data.player_number);
 }
 
 async function login() {
-  const n = Number($('lnum').value), pin = $('lpin').value.trim();
-  if (!Number.isInteger(n) || n < 1 || !/^\d{4}$/.test(pin)) return alert('Wrong player number or PIN.');
-  if (!(await signInPlayer(n, pin))) return alert(loginMsg || 'Wrong player number or PIN.');
-  const p = await loadMe();
-  if (!p) return alert('Wrong player number or PIN.');
-  setMe(p);
+  if (busy) return;
+  const raw = $('lnum').value.trim(), pin = $('lpin').value.trim();
+  const id = /^\d+$/.test(raw) ? String(Number(raw)) : raw;
+  if (!id || !/^\d{4}$/.test(pin)) return alert('Wrong player number, name or PIN.');
+  setBusy('lbtn', true, 'Logging in…');
+  try {
+    if (!(await signInPlayer(id, pin))) return alert(loginMsg || 'Wrong player number, name or PIN.');
+    const p = await loadMe();
+    if (!p) return alert('Wrong player number, name or PIN.');
+    setMe(p);
+  } finally {
+    if ($('lbtn')) setBusy('lbtn', false, 'Log in'); else busy = false;
+  }
 }
 
 function setMe(p) {
