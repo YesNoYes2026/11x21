@@ -721,11 +721,15 @@ async function savePredictions(cid, type) {
     return r;
   }).filter(r => r.ft_home != null || r.ft_away != null || r.winner || r.first_scorer);
 
-  if (!rows.length) return alert('Nothing to save yet.');
-  const { error } = await SB.from('predictions').upsert(rows, { onConflict: 'challenge_id,player_number,match_id' });
-  if (error) return alert('Error: ' + error.message);
+  // A match may have kicked off while this page was open: save the rest and say which were too late
+  const late = rows.filter(r => !(MAP[r.match_id] && canPredict(MAP[r.match_id])));
+  const okRows = rows.filter(r => !late.includes(r));
+  const lateNames = late.map(r => MAP[r.match_id] ? `${MAP[r.match_id].home} v ${MAP[r.match_id].away}` : r.match_id).join(', ');
+  if (!okRows.length) return alert(late.length ? 'Too late: ' + lateNames + ' already started, so it cannot be saved.' : 'Nothing to save yet.');
+  const { error } = await SB.from('predictions').upsert(okRows, { onConflict: 'challenge_id,player_number,match_id' });
+  if (error) return alert('Could not save. A match may have just started. Please refresh the page and try again.');
   dropBundle();
-  alert('Saved.');
+  alert(late.length ? 'Saved. Not saved because already started: ' + lateNames : 'Saved.');
 }
 
 /* ---------- Scores ---------- */
