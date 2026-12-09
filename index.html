@@ -42,6 +42,12 @@
   }
   /* Pitch lives on its own pinned layer: iOS ignores background-attachment:fixed, this works on every phone browser */
   body::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;background:var(--pitch) var(--bgimg) center top / cover no-repeat;pointer-events:none}
+  .bi{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .bi.muted{font-size:12px;margin:2px 0 6px}
+  #app>div[dir=ltr] input{text-align:left;direction:ltr}
+  h2.welcome{text-align:center;margin:6px 0 2px;font-size:26px;font-weight:700}
+  html[data-skin=sketch] h2.welcome{color:#14213d;text-shadow:none}
+  #sbtn:disabled,#lbtn:disabled{background:#9e9e9e!important;color:#f2f2f2!important;box-shadow:0 4px 0 #6f6f6f!important;opacity:1}
   h1{font-family:'Fredoka',sans-serif;font-weight:700;font-size:44px;color:#fff;text-shadow:0 4px 0 var(--pitch-dark),0 6px 0 rgba(0,0,0,.2);margin:6px 0 14px;letter-spacing:1px}
   #app{background:none;padding:4px 0;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
   .card,.cardv,.fixrow,input,select,button{text-shadow:none}
@@ -179,7 +185,7 @@
 <div class="foot">Unofficial fan game · not affiliated with any club or league</div>
 <input id="pic" type="file" accept="image/*" hidden>
 
-<script src="lang-ar.js?v=20261206-1731"></script>
+<script src="lang-ar.js?v=20261209-1338"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const SB = supabase.createClient("https://gllwanufgnprexrzodrv.supabase.co", "sb_publishable_CUrsA-K_kMKV7Vyj3bGVyw_0DurTQD0");
@@ -207,7 +213,7 @@ const SKINS = [{ id: 'sticker', name: 'Sporty', txt: 1 }, { id: 'fun', name: 'Fu
 const SKIN = (() => { try { const k = localStorage.getItem('x21_skin'); return SKINS.some(x => x.id === k) ? k : 'sticker'; } catch (e) { return 'sticker'; } })();
 const SKTXT = !!(SKINS.find(k => k.id === SKIN) || {}).txt;   // skins whose buttons carry no words: the app writes them
 document.documentElement.dataset.skin = SKIN;
-const VER = '20261206-1731';   // change with every release so phones fetch the new pictures
+const VER = '20261209-1338';   // change with every release so phones fetch the new pictures
 const ART = n => `skins/${SKIN}/${n}?v=${VER}`;
 const ARTL = n => IS_AR ? `skins/${SKIN}/ar/${n}?v=${VER}` : ART(n);   // pictures that contain words have an Arabic twin
 const ARTB = n => SKTXT ? ART(n) : ARTL(n);
@@ -259,6 +265,13 @@ async function loadMe() {
   return data || null;
 }
 
+// The sign-in page is bilingual on an English base (English logo and footer); everything after login follows the chosen language
+function setBrand(english) {
+  const im = document.querySelector('#logo img'); if (im) im.src = english ? ART('logo.webp') : ARTL('logo.webp');
+  const k = 'Unofficial fan game \u00b7 not affiliated with any club or league';
+  document.querySelector('.foot').textContent = english ? k : t(k);
+}
+
 async function init() {
   $('logo').innerHTML = `<div class="logobox"><img src="${ARTL('logo.webp')}" alt="11x21 ${t('prediction game')}"></div>`;
   document.querySelector('.foot').textContent = t('Unofficial fan game · not affiliated with any club or league');
@@ -296,17 +309,22 @@ function route() {
   main();
 }
 
+const B = k => k + ' \u00b7 ' + ((typeof AR !== 'undefined' && AR[k]) || '');   // first screen shows both languages, so nobody needs a language switch to get in
+const biRow = (en, ar, cls = '') => `<div class="bi ${cls}"><span>${en}</span><span dir="rtl">${ar}</span></div>`;
 function authScreen() {
+  setBrand(true);
   const joining = localStorage.getItem('pending_join');
-  app.innerHTML = (joining ? `<div class="card">${t('You were invited to a challenge. Sign up (or log in) and you will be taken straight to it.')}</div>` : '') + `
-    <div class="card"><b>${t('Sign up')}</b>
-      <input id="sname" placeholder="${t('Your name (it must be unique)')}">
-      <input id="spin" placeholder="${t('PIN (4 digits)')}" inputmode="numeric">
-      <button id="sbtn" onclick="signup()">${t('Create player')}</button></div>
-    <div class="card"><b>${t('Log in')}</b>
-      <input id="lnum" placeholder="${t('Player number or name')}">
-      <input id="lpin" placeholder="${t('PIN')}" inputmode="numeric">
-      <button id="lbtn" onclick="login()">${t('Log in')}</button></div>`;
+  app.innerHTML = `<div dir="ltr">` + (joining ? `<div class="card">${biRow(t('You were invited to a challenge. Sign up (or log in) and you will be taken straight to it.'), AR['You were invited to a challenge. Sign up (or log in) and you will be taken straight to it.'])}</div>` : '') + `
+    <h2 class="welcome">Welcome \u00b7 \u062d\u064a\u0627\u0643\u0645</h2>
+    <div class="card"><b>${biRow('Sign up', AR['Sign up'])}</b>
+      ${biRow('Name must be unique', '\u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0633\u0645 \u0645\u0645\u064a\u0632', 'muted')}
+      <input id="sname" placeholder="Name \u00b7 \u0627\u0644\u0627\u0633\u0645">
+      <input id="spin" placeholder="PIN, 4 digits \u00b7 \u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631\u064a (4 \u0623\u0631\u0642\u0627\u0645)" inputmode="numeric">
+      <button id="sbtn" onclick="signup()">${B('Create player')}</button></div>
+    <div class="card"><b>${biRow('Log in', AR['Log in'])}</b>
+      <input id="lnum" placeholder="Number or name \u00b7 \u0627\u0644\u0631\u0642\u0645 \u0623\u0648 \u0627\u0644\u0627\u0633\u0645">
+      <input id="lpin" placeholder="PIN \u00b7 \u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631\u064a" inputmode="numeric">
+      <button id="lbtn" onclick="login()">${B('Log in')}</button></div></div>`;
 }
 
 let busy = false;
@@ -314,13 +332,14 @@ function setBusy(btnId, on, label) {
   busy = on;
   const b = $(btnId);
   if (b) { b.disabled = on; if (label) b.textContent = label; }
+  ['sbtn', 'lbtn'].forEach(id => { const x = $(id); if (x) x.disabled = on; });   // both go grey while one is working
 }
 
 async function signup() {
   if (busy) return;
   const name = $('sname').value.trim().replace(/\s+/g, ' '), pin = $('spin').value.trim();
   if (!name || !/^\d{4}$/.test(pin)) return alert(t('Enter a name and a 4-digit PIN.'));
-  setBusy('sbtn', true, t('Creating your account…'));
+  setBusy('sbtn', true, 'Please wait \u00b7 \u0644\u062d\u0638\u0629');
   try {
     const { data, error } = await SB.functions.invoke('register', { body: { name, pin } });
     if (error || !data || !data.player_number) {
@@ -339,7 +358,7 @@ async function signup() {
       <p>${t('Write it down. You can log in with this number or your name, plus your PIN.')}</p>
       <button onclick="route()">${t('Continue')}</button></div>`;
   } finally {
-    if ($('sbtn')) setBusy('sbtn', false, t('Create player')); else busy = false;
+    if ($('sbtn')) setBusy('sbtn', false, B('Create player')); else busy = false;
   }
 }
 
@@ -348,14 +367,14 @@ async function login() {
   const raw = $('lnum').value.trim(), pin = $('lpin').value.trim();
   const id = /^\d+$/.test(raw) ? String(Number(raw)) : raw;
   if (!id || !/^\d{4}$/.test(pin)) return alert(t('Wrong player number, name or PIN.'));
-  setBusy('lbtn', true, t('Logging in…'));
+  setBusy('lbtn', true, 'Please wait \u00b7 \u0644\u062d\u0638\u0629');
   try {
     if (!(await signInPlayer(id, pin))) return alert(loginMsg ? t(loginMsg) : t('Wrong player number, name or PIN.'));
     const p = await loadMe();
     if (!p) return alert(t('Wrong player number, name or PIN.'));
     setMe(p);
   } finally {
-    if ($('lbtn')) setBusy('lbtn', false, t('Log in')); else busy = false;
+    if ($('lbtn')) setBusy('lbtn', false, B('Log in')); else busy = false;
   }
 }
 
@@ -460,6 +479,7 @@ async function badge() {
 /* ---------- Main ---------- */
 
 async function main() {
+  setBrand(false);
   app.innerHTML = `<div class="home">
     <div class="pcard">
       <span onclick="$('pic').click()" title="${t('Change picture')}" style="cursor:pointer;position:relative;display:block">${avatar(me, 54)}<span class="pedit">✎</span></span>
@@ -736,21 +756,25 @@ async function predictScreen() {
   app.innerHTML = t('Loading…');
   const B = await bundle();
   const { pending, accepted } = B;
-  let h = `<div class="sec">${t('Invitations')}</div>`;
-  h += pending.length
-    ? pending.map(i => `<div class="card"><b>${esc(i.challenges.name)}</b>${i.challenges.kind === 'custom' ? '' : ' (' + i.challenges.type + ')'}
+  // Show only what there is: invitations without challenges, challenges without invitations, both, or (when there is neither) both empty notes
+  let cards = '';
+  for (const a of accepted) cards += predictCard(a.challenge_id, a.challenges, B) || '';
+  const neither = !pending.length && !cards;
+  let h = '';
+  if (pending.length || neither) {
+    h += `<div class="sec">${t('New invitations')}</div>`;
+    h += pending.length
+      ? pending.map(i => `<div class="card"><b>${esc(i.challenges.name)}</b>${i.challenges.kind === 'custom' ? '' : ' (' + i.challenges.type + ')'}
         <div class="row">
           <button onclick="respond(${i.challenge_id},'accepted')">${t('Accept')}</button>
           <button class="ghost" onclick="respond(${i.challenge_id},'declined')">${t('Decline')}</button>
         </div></div>`).join('')
-    : `<div class="card muted" style="text-align:center">${img('empty_invites.webp',110)}<br>${t('No invitations.')}</div>`;
-  h += `<div class="sec">${t('Your challenges')}</div>`;
-  let any = false;
-  for (const a of accepted) {
-    const card = predictCard(a.challenge_id, a.challenges, B);
-    if (card) { any = true; h += card; }
+      : `<div class="card muted" style="text-align:center">${img('empty_invites.webp',110)}<br>${t('No invitations.')}</div>`;
   }
-  if (!any) h += `<div class="card muted" style="text-align:center">${img('empty_challenges.webp',120)}<br>${t('No open challenges. Accept an invitation or create one.')}</div>`;
+  if (cards || neither) {
+    h += `<div class="sec">${t('Your challenges')}</div>`;
+    h += cards || `<div class="card muted" style="text-align:center">${img('empty_challenges.webp',120)}<br>${t('No open challenges. Accept an invitation or create one.')}</div>`;
+  }
   app.innerHTML = h + back();
 }
 

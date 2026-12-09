@@ -106,6 +106,7 @@ const AR = {
  "This link is not valid.": "هذا الرابط غير صالح.",
  "Go to Predict": "اذهب إلى التوقّع",
  "Invitations": "الدعوات",
+ "New invitations": "دعوات جديدة",
  "Accept": "قبول",
  "Decline": "رفض",
  "No invitations.": "لا توجد دعوات.",
